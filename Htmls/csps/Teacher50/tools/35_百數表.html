@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 320px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.hc{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;max-width:calc((100vh - 120px) * 1.15);margin:auto;width:100%}
+.hc div{aspect-ratio:1.15;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid var(--line);border-radius:14px;font-size:clamp(18px,2.3vw,34px);font-weight:900;cursor:pointer;user-select:none;transition:background .2s}
+.hc div.hid{color:transparent;background:#FFE08A}
+.pal{display:flex;gap:8px;flex-wrap:wrap}
+.pal span{width:48px;height:48px;border-radius:50%;cursor:pointer;border:4px solid #fff;box-shadow:0 0 0 2px #ddd}
+.pal span.on{box-shadow:0 0 0 4px #5D4037}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="hc" id="hc"></div>
+  <div class="col">
+    <div class="card col"><b>點格子要做什麼？</b>
+      <div class="row"><button class="btn sm" data-mode="paint">🎨 塗色</button><button class="btn sm w" data-mode="hide">🙈 遮住</button></div>
+      <div class="pal" id="pal"></div></div>
+    <div class="card"><b>標出倍數</b><div class="row" id="mul"></div></div>
+    <div class="row"><select class="inp" id="start"><option value="1">1～100</option><option value="0">0～99</option><option value="101">101～200</option></select></div>
+    <div class="row"><button class="btn sm o" id="rh">🎲 隨機遮 10 格</button><button class="btn sm w" id="clr">全部清除</button></div>
+    <div class="muted" id="info"></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '35', help: '・塗色模式：點格子用選的顏色塗上（再點一次取消）。<br>・遮住模式：點格子把數字遮起來，讓學生猜「被遮住的是多少」。<br>・「標出倍數」一鍵塗出 2～10 的倍數，可以觀察規律（例：9 的倍數斜一排）。' });
+const PAL = ['#FFB3C1', '#A8DAF5', '#B6EBD0', '#FFE08A', '#D9C6F7', '#FFCC99'];
+const S = TK.state({ start: 1, col: {}, hid: [], pen: 0, mode: 'paint' });
+function render() {
+  TK.$('#start').value = S.start;
+  TK.$('#hc').innerHTML = Array.from({ length: 100 }, (_, i) => { const v = S.start + i, c = S.col[v]; return `<div data-v="${v}" class="${S.hid.includes(v) ? 'hid' : ''}" style="${c != null ? 'background:' + PAL[c] : ''}">${v}</div>`; }).join('');
+  TK.$('#pal').innerHTML = PAL.map((c, i) => `<span data-c="${i}" class="${i === S.pen ? 'on' : ''}" style="background:${c}"></span>`).join('');
+  TK.$$('[data-mode]').forEach(b => b.className = 'btn sm ' + (b.dataset.mode === S.mode ? '' : 'w'));
+  TK.$('#mul').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="btn sm b" data-m="${n}">${n}</button>`).join('');
+  TK.$('#info').textContent = `已塗色 ${Object.keys(S.col).length} 格，遮住 ${S.hid.length} 格`;
+}
+TK.$('#hc').onclick = e => { const c = e.target.closest('[data-v]'); if (!c) return; const v = +c.dataset.v;
+  if (S.mode === 'hide') S.hid = S.hid.includes(v) ? S.hid.filter(x => x !== v) : [...S.hid, v];
+  else { if (S.col[v] === S.pen) delete S.col[v]; else S.col[v] = S.pen; }
+  TK.save(); render(); TK.tick(); };
+TK.$('#pal').onclick = e => { const c = e.target.closest('[data-c]'); if (c) { S.pen = +c.dataset.c; S.mode = 'paint'; TK.save(); render(); } };
+TK.$$('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; TK.save(); render(); });
+TK.$('#mul').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const n = +b.dataset.m; S.col = {}; for (let v = S.start; v < S.start + 100; v++) if (v % n === 0 && v) S.col[v] = S.pen; TK.save(); render(); TK.ding(); };
+TK.$('#rh').onclick = () => { S.hid = TK.shuffle(Array.from({ length: 100 }, (_, i) => S.start + i)).slice(0, 10); TK.save(); render(); };
+TK.$('#clr').onclick = () => { S.col = {}; S.hid = []; TK.save(); render(); };
+TK.$('#start').onchange = e => { S.start = +e.target.value; S.col = {}; S.hid = []; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

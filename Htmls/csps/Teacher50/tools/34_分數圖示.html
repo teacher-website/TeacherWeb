@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.md{text-align:center}
+.md svg{width:100%;max-width:440px;height:auto;cursor:pointer}
+.fr{display:inline-flex;flex-direction:column;align-items:center;font-size:clamp(50px,5vw,80px);font-weight:900;line-height:1.05}
+.fr i{display:block;width:1.4em;height:6px;background:#5D4037;border-radius:3px}
+.cmp{font-size:clamp(70px,8vw,130px);font-weight:900;color:#D84F6B;text-align:center}
+</style></head><body>
+<main class="tk-main">
+  <div class="row" style="justify-content:center;margin-bottom:10px"><select class="inp" id="shape"><option value="c">🍕 圓形</option><option value="b">🍫 長條</option></select>
+    <label><input type="checkbox" id="cmp" checked> 比較大小</label><label><input type="checkbox" id="dec"> 顯示小數</label></div>
+  <div class="wrap">
+    <div class="md card" id="m0"></div>
+    <div class="cmp" id="sign"></div>
+    <div class="md card" id="m1"></div>
+  </div>
+</main>
+<script>
+TK.init({ id: '34', help: '・點圖形的一塊來塗色／取消，分子會跟著變。<br>・用 ＋／－ 改變分母（切成幾等份，1～16）。<br>・開啟「比較大小」會自動顯示 >、<、＝，可以示範等值分數（例 1/2 和 2/4）。' });
+const COL = ['#FF8FAB', '#7EC8F5'];
+const S = TK.state({ shape: 'c', cmp: true, dec: false, m: [{ d: 4, on: [0] }, { d: 8, on: [0, 1] }] });
+function svg(k) { const M = S.m[k], d = M.d; let s = '';
+  if (S.shape === 'c') { s = '<svg viewBox="0 0 400 400">'; if (d === 1) s += `<circle cx="200" cy="200" r="180" data-p="0" fill="${M.on.includes(0) ? COL[k] : '#fff'}" stroke="#5D4037" stroke-width="5"/>`;
+    else for (let i = 0; i < d; i++) { const a0 = i / d * 2 * Math.PI - Math.PI / 2, a1 = (i + 1) / d * 2 * Math.PI - Math.PI / 2;
+      s += `<path data-p="${i}" d="M200 200 L${200 + 180 * Math.cos(a0)} ${200 + 180 * Math.sin(a0)} A180 180 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${200 + 180 * Math.cos(a1)} ${200 + 180 * Math.sin(a1)}Z" fill="${M.on.includes(i) ? COL[k] : '#fff'}" stroke="#5D4037" stroke-width="5"/>`; } }
+  else { s = '<svg viewBox="0 0 400 140">'; for (let i = 0; i < d; i++) s += `<rect data-p="${i}" x="${10 + i * 380 / d}" y="20" width="${380 / d}" height="100" fill="${M.on.includes(i) ? COL[k] : '#fff'}" stroke="#5D4037" stroke-width="5"/>`; }
+  return s + '</svg>'; }
+function render() {
+  TK.$('#shape').value = S.shape; TK.$('#cmp').checked = S.cmp; TK.$('#dec').checked = S.dec;
+  S.m.forEach((M, k) => { const n = M.on.length;
+    TK.$('#m' + k).innerHTML = svg(k) + `<div class="row" style="justify-content:center"><div class="fr"><span>${n}</span><i></i><span>${M.d}</span></div>
+    <div class="col"><span class="muted">分母</span><div class="row"><button class="btn sm w" data-k="${k}" data-d="-1">－</button><button class="btn sm w" data-k="${k}" data-d="1">＋</button></div></div></div>
+    ${S.dec ? `<div class="muted" style="font-size:26px">＝ ${+(n / M.d).toFixed(3)}</div>` : ''}`; });
+  const a = S.m[0].on.length * S.m[1].d, b = S.m[1].on.length * S.m[0].d;
+  TK.$('#sign').textContent = S.cmp ? (a > b ? '>' : a < b ? '<' : '=') : '';
+}
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-p]'); if (p) { const k = p.closest('#m0') ? 0 : 1, M = S.m[k], i = +p.dataset.p; M.on = M.on.includes(i) ? M.on.filter(x => x !== i) : [...M.on, i]; TK.save(); render(); TK.tick(); return; }
+  const b = e.target.closest('[data-d]'); if (b) { const M = S.m[+b.dataset.k]; M.d = Math.max(1, Math.min(16, M.d + +b.dataset.d)); M.on = M.on.filter(i => i < M.d); TK.save(); render(); }
+});
+TK.$('#shape').onchange = e => { S.shape = e.target.value; TK.save(); render(); };
+TK.$('#cmp').onchange = e => { S.cmp = e.target.checked; TK.save(); render(); };
+TK.$('#dec').onchange = e => { S.dec = e.target.checked; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

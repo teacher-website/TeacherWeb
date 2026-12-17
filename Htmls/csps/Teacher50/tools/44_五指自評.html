@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 360px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.q{font-size:clamp(30px,3.4vw,50px);font-weight:900;text-align:center;cursor:pointer;margin:0 0 12px}
+.lv{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.lv button{border:4px solid #fff;border-radius:28px;padding:14px 6px;cursor:pointer;font-size:22px;font-weight:800;box-shadow:var(--shadow)}
+.lv button span{font-size:clamp(40px,5vw,70px);display:block}
+.lv button b{font-size:44px;display:block}
+.chart{display:flex;align-items:flex-end;gap:14px;height:240px;margin-top:16px;padding:0 10px}
+.chart div{flex:1;border-radius:16px 16px 0 0;transition:height .3s;position:relative}
+.avg{font-size:56px;font-weight:900;text-align:center;color:#D84F6B}
+.h{font-size:17px;padding:4px 0;border-bottom:1px dashed #F5C5D2}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div>
+    <h2 class="q" id="q"></h2>
+    <div class="lv" id="lv"></div>
+    <div class="chart" id="chart"></div>
+  </div>
+  <div class="col">
+    <div class="card"><div class="muted">平均理解程度</div><div class="avg" id="avg">—</div><div style="text-align:center" id="tot"></div><div style="text-align:center" id="tip"></div></div>
+    <div class="row"><button class="btn g" id="save">💾 存這一次</button><button class="btn w" id="rs">歸零</button></div>
+    <div class="card"><b>紀錄</b><div id="hist" class="muted"></div><button class="btn sm b" id="csv" style="margin-top:6px">⬇️ CSV</button></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '44', help: '・學生舉起 1～5 根手指表示理解程度（5 完全懂、1 完全不懂）。<br>・老師點對應的按鈕計數（點數字下方的 − 可修正），即時看到分布與平均。<br>・平均低於 3 會提示「建議再講解一次」。按「存這一次」留下紀錄。' });
+const LV = [['☝️', '完全不懂', '#F7A1A1'], ['✌️', '有點困惑', '#FFCC99'], ['🤟', '大概懂', '#FFE08A'], ['🖖', '懂了', '#B6EBD0'], ['🖐️', '可以教別人', '#A8DAF5']];
+const S = TK.state({ q: '這個單元你懂了多少？', c: [0, 0, 0, 0, 0], hist: [] });
+function render() {
+  TK.$('#q').textContent = S.q; const tot = S.c.reduce((a, b) => a + b, 0), max = Math.max(1, ...S.c);
+  TK.$('#lv').innerHTML = LV.map((l, i) => `<button data-i="${i}" style="background:${l[2]}"><span>${l[0]}</span>${i + 1}・${l[1]}<b>${S.c[i]}</b><small data-m="${i}" style="font-size:26px">−</small></button>`).join('');
+  TK.$('#chart').innerHTML = LV.map((l, i) => `<div style="height:${S.c[i] / max * 100}%;background:${l[2]}"></div>`).join('');
+  const avg = tot ? S.c.reduce((a, b, i) => a + b * (i + 1), 0) / tot : 0;
+  TK.$('#avg').textContent = tot ? avg.toFixed(1) : '—'; TK.$('#tot').textContent = '共 ' + tot + ' 人';
+  TK.$('#tip').textContent = !tot ? '' : avg < 3 ? '💡 建議再講解一次或分組協助' : avg < 4 ? '🙂 大部分懂了，可以找 1、2 分的同學個別協助' : '🎉 全班掌握得很好！';
+  TK.$('#hist').innerHTML = S.hist.slice(-8).reverse().map(h => `<div class="h">${h.d}｜${TK.esc(h.q)}｜平均 ${h.avg}（${h.n} 人）</div>`).join('') || '尚無';
+}
+TK.$('#lv').onclick = e => { const m = e.target.closest('[data-m]'); if (m) { e.stopPropagation(); S.c[+m.dataset.m] = Math.max(0, S.c[+m.dataset.m] - 1); TK.save(); render(); return; } const b = e.target.closest('[data-i]'); if (b) { S.c[+b.dataset.i]++; TK.save(); render(); TK.tick(); } };
+TK.$('#q').onclick = async () => { const v = await TK.ask('自評問題', S.q); if (v) { S.q = v; TK.save(); render(); } };
+TK.$('#rs').onclick = () => { S.c = [0, 0, 0, 0, 0]; TK.save(); render(); };
+TK.$('#save').onclick = () => { const n = S.c.reduce((a, b) => a + b, 0); if (!n) return TK.toast('還沒有計數'); const d = new Date();
+  S.hist.push({ d: TK.today() + ' ' + TK.pad(d.getHours()) + ':' + TK.pad(d.getMinutes()), q: S.q, n, avg: (S.c.reduce((a, b, i) => a + b * (i + 1), 0) / n).toFixed(1), c: S.c.slice() }); S.c = [0, 0, 0, 0, 0]; TK.save(); render(); TK.toast('已儲存'); };
+TK.$('#csv').onclick = () => TK.csv('五指自評_' + TK.today() + '.csv', [['時間', '問題', '人數', '平均', '1', '2', '3', '4', '5'], ...S.hist.map(h => [h.d, h.q, h.n, h.avg, ...h.c])]);
+render();
+</script>
+</body>
+</html>

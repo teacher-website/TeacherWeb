@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.rm{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:18px;background:#fff;border:3px solid var(--line);margin-bottom:8px;font-size:22px}
+.rm .tm{font-size:30px;font-weight:900;color:#D84F6B;font-variant-numeric:tabular-nums}
+.rm.off{opacity:.45}
+.pop-al{position:fixed;inset:0;z-index:60;background:#FF8FAB;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;color:#fff;text-align:center}
+.pop-al .t{font-size:clamp(50px,8vw,120px);font-weight:900;max-width:92vw}
+.ring{animation:rg .4s infinite alternate}@keyframes rg{to{transform:rotate(12deg) scale(1.1)}}
+.clock{font-size:clamp(60px,8vw,110px);font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="col">
+    <div class="card"><div class="clock" id="clk"></div><div class="muted" style="text-align:center" id="nx"></div></div>
+    <div class="card col"><b>新增提醒</b>
+      <div class="row"><input type="time" class="inp" id="tm"><select class="inp" id="rep"><option value="d">每天</option><option value="w">上課日（一～五）</option><option value="o">只有今天</option></select></div>
+      <input class="inp" id="tx" placeholder="提醒內容（例：發回家作業通知單）">
+      <button class="btn g" id="add">＋加入</button>
+      <button class="btn sm w" id="test">🔔 測試提醒畫面</button>
+    </div>
+  </div>
+  <div class="card"><b>提醒清單（點時間可暫停／啟用）</b><div id="list" style="margin-top:8px"></div></div>
+</div>
+</main>
+<div class="pop-al hide" id="al"><div style="font-size:140px" class="ring">⏰</div><div class="t" id="alt"></div><button class="btn big w" id="ok" style="color:#D84F6B">知道了</button></div>
+<script>
+TK.init({ id: '20', help: '・設定時間與內容，時間到會全螢幕跳出並響鈴，直到按「知道了」。<br>・頁面要保持開啟（可以放在另一個分頁或視窗）。<br>・「只有今天」的提醒，隔天會自動停用。' });
+const S = TK.state({ list: [{ id: 1, tm: '12:00', tx: '🍱 午餐時間，記得洗手', rep: 'd', on: true, fired: '' }, { id: 2, tm: '15:50', tx: '📄 發回家作業通知單', rep: 'w', on: true, fired: '' }], next: 3 });
+const REP = { d: '每天', w: '上課日', o: '只有今天' };
+let ringT;
+function render() {
+  TK.$('#list').innerHTML = S.list.slice().sort((a, b) => a.tm.localeCompare(b.tm)).map(r => `<div class="rm ${r.on ? '' : 'off'}"><span class="tm" data-t="${r.id}" style="cursor:pointer">${r.tm}</span><span class="grow">${TK.esc(r.tx)}<br><small class="muted">${REP[r.rep]}${r.on ? '' : '・已暫停'}</small></span><span data-x="${r.id}" style="cursor:pointer">✖</span></div>`).join('') || '<p class="muted">沒有提醒</p>';
+}
+function check() {
+  const d = new Date(), hm = TK.pad(d.getHours()) + ':' + TK.pad(d.getMinutes()), td = TK.today(), wk = d.getDay() >= 1 && d.getDay() <= 5;
+  TK.$('#clk').textContent = hm + ':' + TK.pad(d.getSeconds());
+  const up = S.list.filter(r => r.on && r.tm > hm && (r.rep !== 'w' || wk)).sort((a, b) => a.tm.localeCompare(b.tm))[0];
+  TK.$('#nx').textContent = up ? '下一個提醒：' + up.tm + ' ' + up.tx : '今天沒有其他提醒了';
+  S.list.forEach(r => {
+    if (r.rep === 'o' && r.day && r.day !== td && r.on) { r.on = false; TK.save(); render(); }
+    if (r.on && r.tm === hm && r.fired !== td && (r.rep !== 'w' || wk)) { r.fired = td; TK.save(); show(r.tx); }
+  });
+}
+function show(t) { TK.$('#alt').textContent = t; TK.$('#al').classList.remove('hide'); TK.alarm(); clearInterval(ringT); ringT = setInterval(TK.alarm, 4000); }
+TK.$('#ok').onclick = () => { TK.$('#al').classList.add('hide'); clearInterval(ringT); };
+TK.$('#test').onclick = () => show('這是測試提醒 🔔');
+TK.$('#add').onclick = () => { const tm = TK.$('#tm').value, tx = TK.$('#tx').value.trim(); if (!tm || !tx) return TK.toast('請輸入時間與內容'); S.list.push({ id: S.next++, tm, tx, rep: TK.$('#rep').value, on: true, fired: '', day: TK.today() }); TK.save(); TK.$('#tx').value = ''; render(); };
+TK.$('#list').onclick = e => { const x = e.target.closest('[data-x]'), t = e.target.closest('[data-t]');
+  if (x) S.list = S.list.filter(r => r.id !== +x.dataset.x); if (t) { const r = S.list.find(r => r.id === +t.dataset.t); r.on = !r.on; if (r.on) r.day = TK.today(); } TK.save(); render(); };
+render(); check(); setInterval(check, 1000);
+</script>
+</body>
+</html>

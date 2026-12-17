@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 420px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.seat{border-radius:16px;padding:8px;text-align:center;cursor:pointer;font-weight:800;background:#fff;border:3px solid var(--line);position:relative;user-select:none}
+.seat .c{position:absolute;top:-8px;right:-6px;background:var(--orange);color:#fff;border-radius:20px;font-size:15px;padding:0 8px}
+.seat.zero{border-style:dashed}
+.seat.inq{background:#FFF3C4}
+.now{font-size:clamp(40px,5vw,72px);font-weight:900;text-align:center;color:#D84F6B}
+.q{font-size:26px;padding:6px 12px;border-radius:14px;background:#fff;border:2px solid var(--line);margin:4px 0;display:flex;justify-content:space-between}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div><p class="muted" style="margin:0 0 8px">點舉手的同學加入排隊。虛線框＝今天還沒發言過。</p><div class="seats" id="seats"></div></div>
+  <div class="col">
+    <div class="card" style="background:var(--lemon2)"><div class="muted">🎤 現在發言</div><div class="now" id="now">—</div>
+      <div class="row" style="justify-content:center"><button class="btn g big" id="done">✔ 下一位</button></div></div>
+    <div class="card"><b>排隊中</b><div id="queue"></div></div>
+    <div class="row"><button class="btn sm o" id="pick">🎲 從沒發言的人抽一位</button><button class="btn sm w" id="clr">清空排隊</button><button class="btn sm r" id="rs">次數歸零</button></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '14', roster: true, seats: true, onRoster: () => render(), help: '・點座號加入排隊（再點一次可取消）。<br>・按「下一位」：目前發言者次數 +1，換排隊的第一位。<br>・徽章數字＝發言次數；「從沒發言的人抽一位」讓每個人都有機會。' });
+const S = TK.state({ q: [], now: null, cnt: {} });
+const k = no => TK.rosterData().cur + '|' + no;
+const nameOf = no => { const s = TK.roster().find(x => x.no === no); return s ? TK.label(s) : no + '號'; };
+function render() {
+  TK.$('#seats').innerHTML = TK.roster().map(s => { const c = S.cnt[k(s.no)] || 0; return `<div class="seat ${c ? '' : 'zero'} ${S.q.includes(s.no) ? 'inq' : ''}" data-n="${s.no}">${TK.esc(TK.label(s))}${c ? `<span class="c">${c}</span>` : ''}</div>`; }).join('');
+  TK.$('#now').textContent = S.now ? nameOf(S.now) : '—';
+  TK.$('#queue').innerHTML = S.q.length ? S.q.map((n, i) => `<div class="q"><span>${i + 1}. ${TK.esc(nameOf(n))}</span><span data-x="${n}" style="cursor:pointer">✖</span></div>`).join('') : '<div class="muted">沒有人排隊</div>';
+}
+TK.$('#seats').onclick = e => { const c = e.target.closest('[data-n]'); if (!c) return; const n = +c.dataset.n;
+  if (S.q.includes(n)) S.q = S.q.filter(x => x !== n); else if (S.now === n) return; else { S.q.push(n); TK.tick(); }
+  if (!S.now && S.q.length) S.now = S.q.shift(); TK.save(); render(); };
+TK.$('#queue').onclick = e => { const x = e.target.closest('[data-x]'); if (x) { S.q = S.q.filter(n => n !== +x.dataset.x); TK.save(); render(); } };
+TK.$('#done').onclick = () => { if (S.now) S.cnt[k(S.now)] = (S.cnt[k(S.now)] || 0) + 1; S.now = S.q.shift() || null; TK.save(); render(); if (S.now) TK.ding(); };
+TK.$('#pick').onclick = () => { const z = TK.roster().filter(s => !S.cnt[k(s.no)] && s.no !== S.now && !S.q.includes(s.no)); if (!z.length) return TK.toast('每個人都發言過了 👏');
+  const p = z[TK.rand(z.length)]; if (S.now) S.q.unshift(p.no); else S.now = p.no; TK.save(); render(); TK.ding(); TK.toast('請 ' + TK.label(p) + ' 發言'); };
+TK.$('#clr').onclick = () => { S.q = []; S.now = null; TK.save(); render(); };
+TK.$('#rs').onclick = async () => { if (await TK.confirm('發言次數全部歸零？')) { S.cnt = {}; TK.save(); render(); } };
+render(); TK.seatmap('#seats', '.seat');
+</script>
+</body>
+</html>

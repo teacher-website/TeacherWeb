@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px;height:100%;justify-content:center}
+.ring{position:relative;width:min(70vh,80vw);max-width:620px;aspect-ratio:1}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.ring .t .huge{font-size:clamp(60px,12vmin,170px)}
+.flash{animation:fl .5s 6}
+@keyframes fl{50%{background:#FFB3C1}}
+</style></head><body>
+<main class="tk-main" id="main">
+<div class="wrap">
+  <div class="row" id="presets"></div>
+  <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#fff" stroke="#FFE1EA" stroke-width="8"/>
+    <circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#FF8FAB" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="0"/></svg>
+    <div class="t"><div class="huge" id="time">5:00</div><div class="muted" id="mode">倒數</div></div></div>
+  <div class="row">
+    <button class="btn sm w" id="m1">－1分</button><button class="btn sm w" id="p1">＋1分</button>
+    <button class="btn big g" id="go">▶ 開始</button><button class="btn big w" id="rs">↺ 重設</button>
+    <button class="btn sm b" id="up">切換：正數碼表</button><button class="btn sm p" id="cust">自訂</button>
+  </div>
+  <div class="muted">空白鍵＝開始／暫停　R＝重設</div>
+</div>
+</main>
+<script>
+TK.init({ id: '04', help: '・上方按鈕快速設定時間；「自訂」可輸入分:秒（例 2:30）。<br>・正數模式就是碼表。<br>・倒數到 0 會響鈴並閃爍畫面。<br>・最後 10 秒每秒會有滴答聲。' });
+const S = TK.state({ total: 300, up: false });
+let left = S.total, el = 0, run = false, t0, base;
+const PRE = [30, 60, 120, 180, 300, 600, 900, 1200];
+TK.$('#presets').innerHTML = PRE.map(s => `<button class="btn sm o" data-s="${s}">${s < 60 ? s + '秒' : s / 60 + '分'}</button>`).join('');
+TK.$('#presets').onclick = e => { const b = e.target.closest('[data-s]'); if (b) set(+b.dataset.s); };
+function set(s) { S.total = Math.max(1, s); TK.save(); stop(); left = S.total; el = 0; draw(); }
+function draw() {
+  const v = S.up ? el : left;
+  TK.$('#time').textContent = TK.fmt(Math.ceil(v - 1e-9));
+  TK.$('#mode').textContent = S.up ? '正數碼表' : '倒數 ' + TK.fmt(S.total);
+  TK.$('#arc').style.strokeDashoffset = S.up ? 276.46 * (1 - (el % 60) / 60) : 276.46 * (1 - left / S.total);
+  TK.$('#arc').style.stroke = !S.up && left <= 10 ? '#F06A6A' : '#FF8FAB';
+  TK.$('#up').textContent = '切換：' + (S.up ? '倒數計時' : '正數碼表');
+  TK.$('#go').textContent = run ? '⏸ 暫停' : '▶ 開始';
+}
+let lastSec = -1;
+function loop() {
+  if (!run) return;
+  const d = (performance.now() - t0) / 1000;
+  if (S.up) el = base + d; else {
+    left = base - d; const s = Math.ceil(left);
+    if (s !== lastSec && s <= 10 && s > 0) TK.tick(); lastSec = s;
+    if (left <= 0) { left = 0; stop(); draw(); TK.alarm(); const m = TK.$('#main'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash'); return; }
+  }
+  draw(); requestAnimationFrame(loop);
+}
+function start() { if (!S.up && left <= 0) left = S.total; run = true; t0 = performance.now(); base = S.up ? el : left; loop(); draw(); }
+function stop() { run = false; draw(); }
+TK.$('#go').onclick = () => run ? stop() : start();
+TK.$('#rs').onclick = () => { stop(); left = S.total; el = 0; draw(); };
+TK.$('#p1').onclick = () => { if (run && !S.up) { base += 60; S.total += 60; } else set(S.total + 60); TK.save(); draw(); };
+TK.$('#m1').onclick = () => { if (S.total > 60) set(S.total - 60); };
+TK.$('#up').onclick = () => { S.up = !S.up; TK.save(); stop(); el = 0; left = S.total; draw(); };
+TK.$('#cust').onclick = async () => { const v = await TK.ask('輸入時間（分:秒 或 分鐘數）', TK.fmt(S.total)); if (!v) return;
+  const p = v.split(':').map(Number); const s = p.length > 1 ? p[0] * 60 + p[1] : p[0] * 60; if (s > 0) set(s); };
+document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); TK.$('#go').click(); } if (e.key === 'r' || e.key === 'R') TK.$('#rs').click(); });
+draw();
+</script>
+</body>
+</html>

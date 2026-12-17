@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:420px 1fr;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:3px solid var(--line);border-radius:30px;padding:2px 12px;background:#fff;cursor:pointer;font-size:19px}
+.chip.on{background:var(--sky);color:#fff;border-color:var(--sky)}
+.out{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-radius:18px;background:#FFF3C4;margin-bottom:8px;font-size:22px}
+.out.old{background:#FFD6D6}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card col">
+    <b>1. 誰借？</b><select class="inp" id="who"></select>
+    <b>2. 借什麼？</b><div class="chips" id="items"></div><input class="inp" id="item" placeholder="或自己輸入物品">
+    <button class="btn big g" id="lend">📝 登記借出</button>
+  </div>
+  <div class="col">
+    <div class="card"><b>⏳ 還沒歸還（<span id="n"></span>）</b><p class="muted" style="margin:0">超過 1 天顯示紅色。按「歸還」登記還回。</p><div id="out" style="margin-top:8px"></div></div>
+    <div class="card"><div class="row"><b class="grow">📜 最近歸還</b><button class="btn sm b" id="csv">⬇️ 匯出全部 CSV</button></div><div id="hist" class="muted"></div></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '18', roster: true, onRoster: () => render(), help: '・選學生、選物品（或自己輸入），按登記借出。<br>・未歸還清單依時間排列，超過一天變紅色。<br>・可匯出完整借還紀錄。' });
+const ITEMS = ['✏️ 鉛筆', '🧽 橡皮擦', '📏 尺', '✂️ 剪刀', '🧴 膠水', '🖍️ 彩色筆', '☂️ 雨傘', '📕 課本', '🧮 計算機', '🔌 充電線', '🏀 球', '📱 平板'];
+const S = TK.state({ log: [] });
+let pick = '';
+const fmtT = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + TK.pad(d.getHours()) + ':' + TK.pad(d.getMinutes()); };
+function render() {
+  TK.$('#who').innerHTML = TK.roster().map(s => `<option>${TK.esc(TK.label(s))}</option>`).join('');
+  TK.$('#items').innerHTML = ITEMS.map(i => `<span class="chip ${i === pick ? 'on' : ''}" data-i="${i}">${i}</span>`).join('');
+  const out = S.log.filter(l => !l.back);
+  TK.$('#n').textContent = out.length;
+  TK.$('#out').innerHTML = out.length ? out.map(l => `<div class="out ${Date.now() - l.t > 864e5 ? 'old' : ''}"><span><b>${TK.esc(l.who)}</b>　${TK.esc(l.item)}<br><small class="muted">${fmtT(l.t)} 借</small></span><button class="btn sm g" data-r="${l.t}">歸還</button></div>`).join('') : '<div class="muted">全部都還了 👍</div>';
+  TK.$('#hist').innerHTML = S.log.filter(l => l.back).slice(-8).reverse().map(l => `${TK.esc(l.who)}・${TK.esc(l.item)}・${fmtT(l.t)} → ${fmtT(l.back)}`).join('<br>') || '尚無';
+}
+TK.$('#items').onclick = e => { const c = e.target.closest('[data-i]'); if (c) { pick = pick === c.dataset.i ? '' : c.dataset.i; TK.$('#item').value = ''; render(); } };
+TK.$('#lend').onclick = () => { const item = TK.$('#item').value.trim() || pick; if (!item) return TK.toast('請選擇物品'); S.log.push({ who: TK.$('#who').value, item, t: Date.now() }); TK.save(); pick = ''; TK.$('#item').value = ''; render(); TK.ding(); };
+TK.$('#out').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; const l = S.log.find(x => x.t === +b.dataset.r); l.back = Date.now(); TK.save(); render(); };
+TK.$('#csv').onclick = () => TK.csv('物品借用_' + TK.today() + '.csv', [['學生', '物品', '借出', '歸還'], ...S.log.map(l => [l.who, l.item, fmtT(l.t), l.back ? fmtT(l.back) : '未歸還'])]);
+render();
+</script>
+</body>
+</html>

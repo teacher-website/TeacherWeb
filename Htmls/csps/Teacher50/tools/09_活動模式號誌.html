@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.mode{border:4px solid #fff;border-radius:26px;padding:16px;text-align:center;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s}
+.mode:hover{transform:scale(1.04)}
+.mode .e{font-size:64px}.mode b{font-size:28px;display:block}
+.show{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;cursor:pointer}
+.show .e{font-size:clamp(120px,22vh,260px);line-height:1}
+.show .t{font-size:clamp(60px,10vw,150px);font-weight:900;color:#fff;text-shadow:0 6px 0 rgba(0,0,0,.15)}
+.show .s{font-size:clamp(26px,3vw,44px);color:#fff;font-weight:700;max-width:90vw}
+.show .lv{font-size:clamp(28px,3vw,40px);background:rgba(255,255,255,.85);border-radius:50px;padding:6px 30px;color:#5D4037;font-weight:800}
+</style></head><body>
+<main class="tk-main">
+  <p class="muted">點一個號誌就會全螢幕顯示；在號誌畫面點一下回到選單。按住號誌卡片右上 ✏️ 可修改說明。</p>
+  <div class="modes" id="modes"></div>
+</main>
+<div class="show hide" id="show"></div>
+<script>
+TK.init({ id: '09', help: '・投影目前的活動模式，學生一看就知道音量與要做的事。<br>・音量等級：0 不說話、1 悄悄話、2 小組音量、3 全班發表。<br>・每個號誌的說明可以修改（點 ✏️）。' });
+const S = TK.state({ cur: -1, modes: [
+  { e: '🤫', t: '安靜工作', s: '自己完成，不說話；有問題舉手', lv: 0, c: '#F06A6A' },
+  { e: '🗣️', t: '小聲討論', s: '只讓同組聽到，輪流說', lv: 1, c: '#FFB74D' },
+  { e: '👥', t: '小組合作', s: '每個人都要發言、分工完成', lv: 2, c: '#7ED9B0' },
+  { e: '🙋', t: '全班分享', s: '一個人說，大家聽；想說先舉手', lv: 3, c: '#7EC8F5' },
+  { e: '👀', t: '眼睛看老師', s: '放下手上的東西，看前面', lv: 0, c: '#C3A6F5' },
+  { e: '🧺', t: '收拾整理', s: '把東西放回原位，桌面清空', lv: 1, c: '#FF8FAB' },
+  { e: '📖', t: '安靜閱讀', s: '找一本書，靜靜地讀', lv: 0, c: '#8FB8A8' },
+  { e: '☕', t: '下課休息', s: '喝水、上廁所、準備下一節', lv: 2, c: '#B6A08B' }] });
+const LV = ['🔇 0 不說話', '🤏 1 悄悄話', '👂 2 小組音量', '📣 3 全班發表'];
+function render() {
+  TK.$('#modes').innerHTML = S.modes.map((m, i) => `<div class="mode" style="background:${m.c}22;border-color:${m.c}" data-i="${i}"><div style="text-align:right"><span data-ed="${i}" style="font-size:22px">✏️</span></div><div class="e">${m.e}</div><b>${TK.esc(m.t)}</b><div class="muted">${TK.esc(m.s)}</div></div>`).join('');
+  const sh = TK.$('#show');
+  if (S.cur >= 0) { const m = S.modes[S.cur]; sh.style.background = m.c; sh.innerHTML = `<div class="e">${m.e}</div><div class="t">${TK.esc(m.t)}</div><div class="s">${TK.esc(m.s)}</div><div class="lv">音量 ${LV[m.lv]}</div>`; sh.classList.remove('hide'); }
+  else sh.classList.add('hide');
+}
+TK.$('#modes').onclick = async e => {
+  const ed = e.target.closest('[data-ed]');
+  if (ed) { const m = S.modes[+ed.dataset.ed]; const t = await TK.ask('號誌名稱', m.t); if (t) m.t = t; const s = await TK.ask('說明', m.s); if (s) m.s = s; TK.save(); render(); return; }
+  const c = e.target.closest('[data-i]'); if (c) { S.cur = +c.dataset.i; TK.save(); render(); TK.ding(); }
+};
+TK.$('#show').onclick = () => { S.cur = -1; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

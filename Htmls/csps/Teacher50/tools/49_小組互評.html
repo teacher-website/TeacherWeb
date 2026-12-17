@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 400px;gap:16px}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}}
+.gtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.gtabs span{border:3px solid var(--line);border-radius:30px;padding:4px 16px;background:#fff;cursor:pointer;font-size:22px;font-weight:800}
+.gtabs span.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+.cr{display:grid;grid-template-columns:180px 1fr 130px;gap:10px;align-items:center;margin-bottom:12px}
+.cr .nm{font-size:26px;font-weight:800}
+.stars{display:flex;gap:6px}
+.stars button{flex:1;border:3px solid #FFE08A;border-radius:18px;background:#FFFDE7;font-size:22px;padding:6px 0;cursor:pointer}
+.stars button b{display:block;font-size:20px;color:#B26A00}
+.avg{font-size:40px;font-weight:900;color:#D84F6B;text-align:center}
+.rk{display:flex;justify-content:space-between;padding:8px 12px;border-radius:14px;background:#fff;margin-bottom:6px;font-size:22px;border:2px solid var(--line)}
+.rk.first{background:#FFF3C4;border-color:#FFB74D}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div>
+    <div class="gtabs" id="gtabs"></div>
+    <div class="card">
+      <h2 style="margin:0 0 4px;font-size:34px" id="gname"></h2><div class="muted" id="gmem" style="margin-bottom:8px"></div>
+      <p class="muted" style="margin:0 0 10px">全班舉手：給幾顆星就點那個按鈕（按鈕下方數字＝票數）</p>
+      <div id="crs"></div>
+      <div class="avg" id="gavg"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="card"><b>🏆 排名</b><div id="rank" style="margin-top:6px"></div></div>
+    <div class="row"><select class="inp" id="ng"></select><button class="btn sm o" id="edit">✏️ 評分項目</button><button class="btn sm w" id="undo">↶ 復原</button><button class="btn sm r" id="rs">全部歸零</button></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '49', help: '・每組上台後，切到該組，請全班依每個項目舉手：「給 5 顆星的舉手」…，老師點星星按鈕計票。<br>・自動算出每項平均與總平均，右邊即時排名。<br>・評分項目可自訂（一行一項）。' });
+const S = TK.state({ ng: 6, cur: 0, crit: ['📖 內容', '🎤 表達', '🎨 創意'], v: {} });
+let hist = [];
+TK.$('#ng').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}">${n} 組</option>`).join('');
+const votes = (g, c) => (S.v[g + '|' + c] || [0, 0, 0, 0, 0]);
+const avgOf = (g, c) => { const v = votes(g, c), n = v.reduce((a, b) => a + b, 0); return n ? v.reduce((a, b, i) => a + b * (i + 1), 0) / n : null; };
+const gAvg = g => { const a = S.crit.map((c, i) => avgOf(g, i)).filter(x => x != null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; };
+const gn = g => { const G = TK.groupData(); return G && g < G.n ? G.names[g] : '第' + (g + 1) + '組'; };
+function render() {
+  const G = TK.groupData(); if (G && S.ng !== G.n) { S.ng = G.n; S.cur = Math.min(S.cur, S.ng - 1); TK.save(); }
+  TK.$('#ng').value = S.ng;
+  TK.$('#gtabs').innerHTML = Array.from({ length: S.ng }, (_, g) => `<span data-g="${g}" class="${g === S.cur ? 'on' : ''}">${TK.esc(gn(g))}</span>`).join('');
+  TK.$('#gname').textContent = gn(S.cur); const M = TK.groupMembers(); TK.$('#gmem').textContent = M && M[S.cur] && M[S.cur].members.length ? '組員：' + M[S.cur].members.map(TK.label).join('、') : '';
+  TK.$('#crs').innerHTML = S.crit.map((c, i) => { const v = votes(S.cur, i), a = avgOf(S.cur, i);
+    return `<div class="cr"><span class="nm">${TK.esc(c)}</span><div class="stars">${[1, 2, 3, 4, 5].map(s => `<button data-c="${i}" data-s="${s}">${'★'.repeat(s)}<b>${v[s - 1]}</b></button>`).join('')}</div><span class="avg" style="font-size:30px">${a != null ? a.toFixed(1) : '—'}</span></div>`; }).join('');
+  const ga = gAvg(S.cur); TK.$('#gavg').textContent = ga != null ? '總平均 ' + ga.toFixed(2) + ' ★' : '';
+  const rk = Array.from({ length: S.ng }, (_, g) => [g, gAvg(g)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  TK.$('#rank').innerHTML = rk.length ? rk.map((x, i) => `<div class="rk ${i === 0 ? 'first' : ''}"><span>${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${TK.esc(gn(x[0]))}</span><b>${x[1].toFixed(2)}</b></div>`).join('') : '<div class="muted">還沒有評分</div>';
+}
+TK.$('#gtabs').onclick = e => { const t = e.target.closest('[data-g]'); if (t) { S.cur = +t.dataset.g; TK.save(); render(); } };
+TK.$('#crs').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; const k = S.cur + '|' + b.dataset.c; hist.push(JSON.stringify(S.v)); const v = S.v[k] = votes(S.cur, +b.dataset.c).slice(); v[+b.dataset.s - 1]++; TK.save(); render(); TK.tick(); };
+TK.$('#undo').onclick = () => { if (hist.length) { S.v = JSON.parse(hist.pop()); TK.save(); render(); } };
+TK.$('#ng').onchange = e => { if (TK.groupData()) { TK.toast('已使用班級分組，組數請在「🧩 分組名單」調整'); TK.$('#ng').value = S.ng; return; } S.ng = +e.target.value; S.cur = Math.min(S.cur, S.ng - 1); TK.save(); render(); };
+TK.$('#rs').onclick = async () => { if (await TK.confirm('清除所有組別的評分？')) { S.v = {}; TK.save(); render(); } };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('評分項目（一行一項，修改會清除評分）', S.crit.join('\n'), true); if (v != null && TK.lines(v).length) { S.crit = TK.lines(v); S.v = {}; TK.save(); render(); } };
+render();
+</script>
+</body>
+</html>

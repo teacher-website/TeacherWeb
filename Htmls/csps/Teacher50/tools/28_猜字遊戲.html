@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.flower{font-size:56px;letter-spacing:4px;min-height:80px}
+.word{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.word span{width:clamp(48px,6vw,90px);height:clamp(64px,8vw,110px);border-bottom:8px solid #5D4037;display:flex;align-items:center;justify-content:center;font-size:clamp(40px,6vw,80px);font-weight:900;text-transform:uppercase}
+.word span.sp{border:none;width:30px}
+.hint{font-size:28px;color:var(--ink2)}
+.keys{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:1100px}
+.keys button{width:72px;height:72px;border-radius:20px;border:3px solid var(--line);background:#fff;font-size:34px;font-weight:900;cursor:pointer;text-transform:uppercase}
+.keys button.y{background:#7ED9B0;color:#fff}.keys button.n{background:#ddd;color:#999}
+.msg{font-size:40px;font-weight:900;min-height:56px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="flower" id="fl"></div>
+  <div class="hint" id="hint"></div>
+  <div class="word" id="word"></div>
+  <div class="msg" id="msg"></div>
+  <div class="keys" id="keys"></div>
+  <div class="row"><button class="btn g" id="next">➡️ 下一題</button><button class="btn w" id="show">👀 公布答案</button><button class="btn o" id="edit">✏️ 編輯單字</button><span class="muted" id="cnt"></span></div>
+</div>
+</main>
+<script>
+TK.init({ id: '28', help: '・一行一個單字，可加提示：「elephant|🐘 很大的動物」。<br>・學生輪流猜字母（點螢幕或用鍵盤），猜錯一次掉一片花瓣，7 片掉光就結束。<br>・適合英語單字複習，也能用在拼音練習。' });
+const S = TK.state({ words: ['apple|🍎 紅紅的水果', 'elephant|🐘 很大的動物', 'rainbow|🌈 雨後出現', 'teacher|👩‍🏫 在學校教書', 'library|📚 借書的地方', 'birthday|🎂 每年一次的生日'], idx: 0 });
+const LIVES = 7; let word = '', hint = '', got = new Set(), miss = 0, over = false, pool = [];
+function next() { if (!pool.length) pool = TK.shuffle([...S.words.keys()]); const k = pool.pop(); const [w, h] = S.words[k].split('|'); word = w.trim().toLowerCase(); hint = (h || '').trim(); got = new Set(); miss = 0; over = false; render(); }
+function render() {
+  TK.$('#fl').textContent = '🌸'.repeat(LIVES - miss) + '🥀'.repeat(miss);
+  TK.$('#hint').textContent = hint ? '提示：' + hint : '';
+  TK.$('#word').innerHTML = [...word].map(c => c === ' ' ? '<span class="sp"></span>' : /[a-z]/.test(c) ? `<span>${got.has(c) || over ? c : ''}</span>` : `<span>${c}</span>`).join('');
+  TK.$('#keys').innerHTML = 'abcdefghijklmnopqrstuvwxyz'.split('').map(c => `<button data-c="${c}" class="${got.has(c) ? (word.includes(c) ? 'y' : 'n') : ''}" ${got.has(c) || over ? 'disabled' : ''}>${c}</button>`).join('');
+  TK.$('#cnt').textContent = '題庫 ' + S.words.length + ' 個';
+  const win = [...word].every(c => !/[a-z]/.test(c) || got.has(c));
+  TK.$('#msg').textContent = win ? '🎉 答對了！' : miss >= LIVES ? '🥀 花瓣掉光了，答案是 ' + word.toUpperCase() : '';
+  if ((win || miss >= LIVES) && !over) { over = true; win ? (TK.ding(), TK.confetti()) : TK.buzz(); render(); }
+}
+function guess(c) { if (over || got.has(c)) return; got.add(c); if (!word.includes(c)) { miss++; TK.buzz(); } else TK.tick(); render(); }
+TK.$('#keys').onclick = e => { const b = e.target.closest('[data-c]'); if (b) guess(b.dataset.c); };
+document.addEventListener('keydown', e => { if (/^[a-z]$/i.test(e.key) && !TK.dialogOpen()) guess(e.key.toLowerCase()); });
+TK.$('#next').onclick = next;
+TK.$('#show').onclick = () => { over = true; render(); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一個：單字|提示', S.words.join('\n'), true); if (v != null && TK.lines(v).length) { S.words = TK.lines(v); TK.save(); pool = []; next(); } };
+next();
+</script>
+</body>
+</html>

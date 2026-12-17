@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.duty{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.job{text-align:center}
+.job .j{font-size:26px;font-weight:800}
+.job .who{font-size:clamp(30px,3.4vw,46px);font-weight:900;color:#5D4037;line-height:1.3}
+</style></head><body>
+<main class="tk-main">
+  <div class="row noprint" style="margin-bottom:12px">
+    <button class="btn sm w" id="prev">◀ 上一班</button>
+    <div class="big" id="day" style="font-size:32px"></div>
+    <button class="btn g" id="next">下一班 ▶</button>
+    <span>每項</span><select class="inp" id="per"><option>1</option><option>2</option><option>3</option><option>4</option></select><span>人</span>
+    <button class="btn sm o" id="edit">✏️ 編輯工作項目</button>
+    <button class="btn sm b" onclick="print()">🖨 列印</button>
+  </div>
+  <div class="duty" id="duty"></div>
+  <p class="muted" id="rest"></p>
+</main>
+<script>
+TK.init({ id: '06', roster: true, onRoster: () => render(), help: '・每項工作分配幾位學生，按「下一班」整體往後輪一格，人人輪得到。<br>・工作項目可自由編輯（一行一項，可加 emoji）。<br>・沒輪到工作的學生列在下方。' });
+const S = TK.state({ jobs: ['🧹 掃地', '🧽 擦黑板', '🗑️ 倒垃圾', '🪟 擦窗戶', '💡 關燈關窗', '📚 收作業', '🍱 抬餐桶', '🌱 澆花'], off: 0, per: 1 });
+function render() {
+  const r = TK.roster(), n = r.length, per = S.per;
+  TK.$('#per').value = per; TK.$('#day').textContent = '第 ' + (S.off + 1) + ' 班';
+  const used = new Set();
+  TK.$('#duty').innerHTML = S.jobs.map((j, i) => {
+    const who = []; for (let k = 0; k < per; k++) { const idx = ((S.off * per + i * per + k) % n + n) % n; if (!used.has(idx) && used.size < n) { used.add(idx); who.push(TK.label(r[idx])); } }
+    return `<div class="card job"><div class="j">${TK.esc(j)}</div><div class="who">${who.map(TK.esc).join('<br>') || '—'}</div></div>`; }).join('');
+  const rest = r.filter((s, i) => !used.has(i)).map(TK.label);
+  TK.$('#rest').textContent = rest.length ? '這一班休息：' + rest.join('、') : '';
+}
+TK.$('#next').onclick = () => { S.off++; TK.save(); render(); TK.ding(); };
+TK.$('#prev').onclick = () => { S.off = Math.max(0, S.off - 1); TK.save(); render(); };
+TK.$('#per').onchange = e => { S.per = +e.target.value; TK.save(); render(); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('工作項目（一行一項）', S.jobs.join('\n'), true); if (v != null && TK.lines(v).length) { S.jobs = TK.lines(v); TK.save(); render(); } };
+render();
+</script>
+</body>
+</html>

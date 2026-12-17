@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具箱 50</title>
+<link rel="stylesheet" href="assets/common.css">
+<script src="assets/tools.js"></script>
+<script src="assets/common.js"></script>
+<!-- others 資料夾的網頁清單：雙擊 update_others.bat 重新產生 -->
+<script src="others/others.js" onerror="window.OTHERS=window.OTHERS||[]"></script>
+<style>
+  .hero{text-align:center;padding:22px 12px 6px}
+  .hero h1{margin:0;font-size:clamp(32px,4.5vw,54px);color:#5D4037}
+  .hero p{margin:4px 0 0;color:var(--ink2)}
+  .bar{position:sticky;top:0;z-index:5;background:rgba(255,247,250,.94);padding:10px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center;border-bottom:3px solid var(--line)}
+  .bar .inp{width:min(360px,90vw)}
+  .cbtn{border:3px solid var(--line);background:#fff;border-radius:50px;padding:6px 18px;cursor:pointer;font-size:20px;font-weight:700}
+  .cbtn.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+  .wrap{max-width:1500px;margin:0 auto;padding:14px 16px 40px}
+  .sec h2{margin:22px 6px 10px;font-size:28px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .tile{display:flex;gap:12px;align-items:flex-start;text-decoration:none;color:inherit;background:#fff;border:3px solid var(--line);border-radius:22px;padding:14px;box-shadow:var(--shadow);transition:transform .15s;min-height:118px}
+  .tile:hover{transform:translateY(-3px) scale(1.02)}
+  .tile .ic{font-size:44px;line-height:1;border-radius:18px;padding:10px;flex:0 0 auto}
+  .tile b{font-size:22px;display:block}
+  .tile .no{font-size:14px;color:var(--ink2)}
+  .tile span.d{font-size:16px;color:var(--ink2);line-height:1.45;display:block}
+  .empty{text-align:center;padding:40px;color:var(--ink2)}
+  .clsbar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px auto 0;padding:10px 18px;max-width:1300px;background:#FFF8E1;border:3px solid #FFB74D;border-radius:30px;box-shadow:var(--shadow)}
+  .clsbar b{font-size:24px}
+  .clsbar select{font-size:24px;font-weight:800;min-width:220px}
+  .clsbar .now{font-size:20px}
+  .clsbar .now span{color:#D84F6B;font-weight:900;font-size:24px}
+  .foot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:30px 0 0}
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>🧸 教師互動教具箱 <span style="color:var(--pink)">50</span></h1>
+  <p>班級經營・課堂管理・互動遊戲・學科教具・評量回饋｜離線可用、投影觸控大字</p>
+  <div class="clsbar" id="clsbar">
+    <b>🏫 上課班級</b>
+    <select class="inp" id="clsSel"></select>
+    <button class="btn" id="clsGo">✔ 上課班級</button>
+    <div class="now" id="clsNow"></div>
+    <button class="btn sm o" id="clsEdit">👥 建立班級／編輯名單</button>
+    <a class="btn sm p" id="clsSeat" href="tools/座位配置.html?back=../index.html" style="text-decoration:none">🪑 座位配置</a>
+  </div>
+</div>
+<div class="bar">
+  <input class="inp" id="q" placeholder="🔍 搜尋工具（例：計時、分數、點名）">
+  <div class="row" id="cats"></div>
+</div>
+<div class="wrap">
+  <div id="list"></div>
+  <div class="foot">
+    <button class="btn o" id="ros">👥 編輯班級名單</button>
+    <button class="btn g" id="exp">⬇️ 匯出全部資料備份</button>
+    <button class="btn b" id="imp">⬆️ 匯入備份</button>
+  </div>
+  <p class="muted" style="text-align:center">資料只存在這台電腦的瀏覽器（localStorage），換電腦前請先匯出備份。</p>
+</div>
+<script>
+  let cur = 'all';
+  const catBox = TK.$('#cats');
+  const mk = (id, label) => { const b = TK.el('button', { class: 'cbtn' + (id === cur ? ' on' : ''), 'data-c': id }, label); b.onclick = () => { cur = id; render(); }; return b; };
+  function render() {
+    catBox.innerHTML = ''; catBox.appendChild(mk('all', '全部 50'));
+    CATS.forEach(c => catBox.appendChild(mk(c.id, c.icon + ' ' + c.name)));
+    const OT = window.OTHERS || [];
+    catBox.appendChild(mk('O', '🧰 其他應用' + (OT.length ? ' ' + OT.length : '')));
+    const q = TK.$('#q').value.trim().toLowerCase();
+    const hit = t => (cur === 'all' || t.cat === cur) && (!q || (t.name + t.desc + t.id).toLowerCase().includes(q));
+    let html = '', n = 0;
+    CATS.forEach(c => {
+      const ts = TOOLS.filter(t => t.cat === c.id && hit(t)); if (!ts.length) return; n += ts.length;
+      html += `<section class="sec"><h2>${c.icon} ${c.name}</h2><div class="tiles">` + ts.map(t =>
+        `<a class="tile" href="${encodeURI(t.file)}" data-id="${t.id}"><div class="ic" style="background:${c.color}">${t.icon}</div><div><span class="no">#${t.id}</span><b>${TK.esc(t.name)}</b><span class="d">${TK.esc(t.desc)}</span></div></a>`).join('') + '</div></section>';
+    });
+    // 其他應用：others 資料夾裡自己放的網頁（由 update_others.bat 產生 others/others.js）
+    if (cur === 'all' || cur === 'O') {
+      const os = OT.filter(o => !q || (o.name + ' ' + (o.desc || '') + ' ' + o.file).toLowerCase().includes(q));
+      if (os.length) { n += os.length;
+        html += `<section class="sec" id="otherSec"><h2>🧰 其他應用</h2><div class="tiles">` + os.map(o =>
+          `<a class="tile" href="${encodeURI(o.file)}" data-other="${TK.esc(o.file)}"><div class="ic" style="background:#FFF3C4">${TK.esc(o.icon || '🧩')}</div><div><span class="no">${TK.esc(o.folder ? '📁 ' + o.folder : '其他應用')}</span><b>${TK.esc(o.name)}</b><span class="d">${TK.esc(o.desc || o.file.replace(/^others\//, ''))}</span></div></a>`).join('') + '</div></section>';
+      } else if (cur === 'O' && !q) {
+        html += `<section class="sec" id="otherSec"><h2>🧰 其他應用</h2><div class="card muted">還沒有其他應用。把自己做的網頁（.html）放進 <b>others</b> 資料夾，再雙擊 <b>update_others.bat</b>，回到這頁重新整理就會出現。</div></section>`; n++;
+      }
+    }
+    TK.$('#list').innerHTML = n ? html : '<div class="empty">找不到符合的工具 🥲</div>';
+  }
+  TK.$('#q').oninput = render;
+  function clsBar() {
+    const d = TK.rosterData();
+    TK.$('#clsSel').innerHTML = Object.keys(d.classes).map(n => `<option ${n === d.cur ? 'selected' : ''}>${TK.esc(n)}</option>`).join('');
+    const c = TK.parseRoster(d.classes[d.cur] || []).length;
+    TK.$('#clsNow').innerHTML = `目前：<span>${TK.esc(d.cur)}</span>（${c ? c + ' 人' : '尚未輸入名單，工具先用 1～25 號'}）`;
+    TK.$('#clsGo').disabled = TK.$('#clsSel').value === d.cur;
+  }
+  TK.$('#clsSel').onchange = () => { TK.$('#clsGo').disabled = TK.$('#clsSel').value === TK.cls(); };
+  TK.$('#clsGo').onclick = () => { const n = TK.$('#clsSel').value; if (TK.setClass(n)) { clsBar(); TK.ding(); TK.toast('🏫 上課班級：' + n + '，50 個工具都會讀這班的名單與資料'); } };
+  TK.$('#clsEdit').onclick = TK.editRoster;
+  TK.opt = { onRoster: clsBar };
+  clsBar();
+  TK.$('#ros').onclick = TK.editRoster;
+  TK.$('#exp').onclick = TK.exportAll;
+  TK.$('#imp').onclick = async () => { const t = await TK.pickFile('.json'); if (t) TK.importJSON(t); };
+  render();
+</script>
+</body>
+</html>

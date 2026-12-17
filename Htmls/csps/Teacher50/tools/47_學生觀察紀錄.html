@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 440px;gap:16px}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.seat{border-radius:16px;padding:6px;text-align:center;cursor:pointer;font-weight:800;background:#fff;border:3px solid var(--line);font-size:18px;position:relative}
+.seat.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+.seat small{position:absolute;top:-8px;right:-6px;background:var(--sky);color:#fff;border-radius:20px;font-size:14px;padding:0 7px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tg{border:3px solid var(--line);border-radius:30px;padding:2px 12px;background:#fff;cursor:pointer;font-size:19px}
+.tg.on{background:var(--orange);border-color:var(--orange);color:#fff}
+.rec{padding:8px 10px;border-radius:14px;background:#FFF7FA;margin-bottom:6px;font-size:18px;position:relative}
+.rec .x{position:absolute;right:8px;top:4px;cursor:pointer;opacity:.5}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div><p class="muted" style="margin:0 0 6px">1. 點選學生（可多選）　藍色數字＝紀錄筆數</p><div class="seats" id="seats"></div></div>
+  <div class="col">
+    <div class="card col"><b>2. 選標籤</b><div class="tags" id="tags"></div>
+      <b>3. 補充說明（可省略）</b><input class="inp" id="note" placeholder="例：主動幫忙收器材">
+      <button class="btn g" id="add">📝 記錄</button></div>
+    <div class="card"><div class="row"><b class="grow" id="lt">最近紀錄</b><button class="btn sm b" id="csv">⬇️ CSV</button></div><div id="list" style="max-height:44vh;overflow:auto;margin-top:6px"></div></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '47', roster: true, seats: true, onRoster: () => render(), help: '・上課中快速記下學生表現：點學生（可多選）→ 點標籤 → 記錄。<br>・只選一位學生時，右下方顯示這位學生的所有紀錄，方便寫評語或親師溝通。<br>・紀錄只存在這台電腦，可匯出 CSV。注意個資，不要投影紀錄區。' });
+const TAGS = ['👍 主動發言', '🤝 幫助同學', '📚 專心認真', '🎨 有創意', '🌟 進步很多', '💪 堅持完成', '⚠️ 分心', '❓ 需要協助', '📝 作業未完成', '😢 情緒需關心'];
+const S = TK.state({ recs: [] });
+let sel = [], tag = [];
+const key = s => TK.rosterData().cur + '|' + s.no;
+const fmtT = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + TK.pad(d.getHours()) + ':' + TK.pad(d.getMinutes()); };
+function render() {
+  const r = TK.roster();
+  TK.$('#seats').innerHTML = r.map(s => { const n = S.recs.filter(x => x.k === key(s)).length; return `<div class="seat ${sel.includes(key(s)) ? 'on' : ''}" data-k="${key(s)}">${TK.esc(TK.label(s))}${n ? `<small>${n}</small>` : ''}</div>`; }).join('');
+  TK.$('#tags').innerHTML = TAGS.map(t => `<span class="tg ${tag.includes(t) ? 'on' : ''}" data-t="${t}">${t}</span>`).join('');
+  const nameOf = k => { const s = r.find(x => key(x) === k); return s ? TK.label(s) : k.split('|')[1] + '號'; };
+  const list = (sel.length === 1 ? S.recs.filter(x => x.k === sel[0]) : S.recs).slice().reverse().slice(0, 60);
+  TK.$('#lt').textContent = sel.length === 1 ? nameOf(sel[0]) + ' 的紀錄（' + list.length + '）' : '最近紀錄';
+  TK.$('#list').innerHTML = list.map(x => `<div class="rec"><span class="x" data-x="${x.t}">✖</span><b>${TK.esc(nameOf(x.k))}</b> <small class="muted">${fmtT(x.t)}</small><br>${TK.esc(x.tags.join(' '))} ${TK.esc(x.note || '')}</div>`).join('') || '<div class="muted">尚無紀錄</div>';
+}
+TK.$('#seats').onclick = e => { const c = e.target.closest('[data-k]'); if (!c) return; const k = c.dataset.k; sel = sel.includes(k) ? sel.filter(x => x !== k) : [...sel, k]; render(); };
+TK.$('#tags').onclick = e => { const c = e.target.closest('[data-t]'); if (!c) return; const t = c.dataset.t; tag = tag.includes(t) ? tag.filter(x => x !== t) : [...tag, t]; render(); };
+TK.$('#add').onclick = () => { if (!sel.length) return TK.toast('請先點選學生'); const note = TK.$('#note').value.trim(); if (!tag.length && !note) return TK.toast('請選標籤或寫說明');
+  const t = Date.now(); sel.forEach((k, i) => S.recs.push({ k, t: t + i, tags: tag.slice(), note })); TK.save(); TK.toast('已記錄 ' + sel.length + ' 位'); tag = []; TK.$('#note').value = ''; if (sel.length > 1) sel = []; render(); TK.ding(); };
+TK.$('#list').onclick = async e => { const x = e.target.closest('[data-x]'); if (x && await TK.confirm('刪除這筆紀錄？')) { S.recs = S.recs.filter(r => r.t !== +x.dataset.x); TK.save(); render(); } };
+TK.$('#csv').onclick = () => { const r = TK.roster(); TK.csv('觀察紀錄_' + TK.today() + '.csv', [['時間', '班級', '座號', '姓名', '標籤', '說明'], ...S.recs.map(x => { const [c, no] = x.k.split('|'); const s = r.find(y => String(y.no) === no); return [fmtT(x.t), c, no, s ? s.name : '', x.tags.join(' '), x.note]; })]); };
+render(); TK.seatmap('#seats', '.seat');
+</script>
+</body>
+</html>

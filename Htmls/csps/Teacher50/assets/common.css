@@ -1,0 +1,91 @@
+/* 教師互動教具 50 — 共用樣式（可愛粉彩風、投影＋觸控用大字） */
+:root{
+  --bg:#FFF7FA; --card:#FFFFFF; --ink:#4A4A4A; --ink2:#7A6A6A;
+  --pink:#FF8FAB; --pink2:#FFD6E0; --orange:#FFB74D; --mint:#7ED9B0; --mint2:#DFF7EC;
+  --sky:#7EC8F5; --sky2:#E3F2FD; --lemon:#FFE08A; --lemon2:#FFFDE7; --lilac:#C3A6F5; --lilac2:#F1E9FF;
+  --red:#F06A6A; --line:#FADADD; --shadow:0 8px 18px rgba(255,150,180,.25);
+  --r:22px; --font:"Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC","Noto Sans CJK TC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);color:var(--ink);font-size:20px;line-height:1.6;
+  background:var(--bg) radial-gradient(#FFE1EA 1.6px,transparent 1.6px) 0 0/26px 26px;
+  -webkit-tap-highlight-color:transparent;}
+body.tool{display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+/* ===== 頂端列 ===== */
+.tk-top{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#fff;border-bottom:3px solid var(--line);
+  box-shadow:0 4px 12px rgba(255,150,180,.15);flex:0 0 auto;z-index:20}
+.tk-top .ttl{font-size:26px;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-top .ttl small{font-size:15px;color:var(--ink2);font-weight:600;margin-left:8px}
+.tk-ib{text-decoration:none;color:inherit;border:3px solid var(--line);background:#fff;border-radius:50px;padding:4px 14px;cursor:pointer;font-size:18px;
+  white-space:nowrap;transition:transform .15s}
+.tk-ib:hover{transform:scale(1.06)} .tk-ib:active{transform:scale(.96)}
+.tk-main{flex:1;overflow:auto;padding:16px;position:relative}
+
+/* ===== 通用元件 ===== */
+.btn{border:none;border-radius:50px;padding:10px 24px;background:var(--pink);color:#fff;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 12px rgba(255,143,171,.4);transition:transform .15s,filter .15s;min-height:52px;font-size:22px;touch-action:manipulation}
+.btn:hover{transform:scale(1.05)} .btn:active{transform:scale(.95)}
+.btn.o{background:var(--orange);box-shadow:0 4px 12px rgba(255,183,77,.4)}
+.btn.g{background:var(--mint);box-shadow:0 4px 12px rgba(126,217,176,.4)}
+.btn.b{background:var(--sky);box-shadow:0 4px 12px rgba(126,200,245,.4)}
+.btn.p{background:var(--lilac);box-shadow:0 4px 12px rgba(195,166,245,.4)}
+.btn.w{background:#fff;color:var(--ink);border:3px solid var(--line);box-shadow:none}
+.btn.r{background:var(--red)}
+.btn.sm{min-height:40px;padding:4px 14px;font-size:18px}
+.btn.big{font-size:30px;padding:14px 40px;min-height:72px}
+.btn:disabled{opacity:.45;transform:none}
+.card{background:var(--card);border:3px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.col{display:flex;flex-direction:column;gap:10px}
+.center{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.grow{flex:1}
+.muted{color:var(--ink2);font-size:17px}
+.inp,textarea.inp,select.inp{border:3px solid var(--line);border-radius:16px;padding:8px 12px;background:#fff;min-height:48px;outline:none}
+.inp:focus{border-color:var(--pink)}
+textarea.inp{width:100%;resize:vertical;line-height:1.5}
+.huge{font-size:clamp(60px,14vw,220px);font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.big{font-size:clamp(34px,5vw,72px);font-weight:900;line-height:1.2}
+.pill{display:inline-block;border-radius:50px;padding:2px 14px;background:var(--pink2);font-size:16px;font-weight:700}
+.grid{display:grid;gap:12px}
+.hide{display:none!important}
+.tag{font-size:15px;border-radius:30px;padding:2px 10px;background:var(--sky2)}
+table.tb{border-collapse:separate;border-spacing:0;width:100%;background:#fff;border-radius:16px;overflow:hidden;border:3px solid var(--line)}
+table.tb th,table.tb td{padding:8px 10px;border-bottom:2px solid #FBE7EC;text-align:left}
+table.tb th{background:var(--pink2)}
+.bounce{animation:tkBounce .5s}
+@keyframes tkBounce{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes tkPop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.pop{animation:tkPop .35s cubic-bezier(.3,1.6,.6,1)}
+
+/* ===== 彈窗、提示 ===== */
+.tk-mask{position:fixed;inset:0;background:rgba(90,60,70,.35);display:flex;align-items:center;justify-content:center;z-index:100}
+.tk-dlg{background:#fff;border-radius:28px;border:4px solid var(--line);padding:22px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:var(--shadow)}
+.tk-dlg h3{margin:0 0 10px;font-size:26px}
+.tk-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#5D4037;color:#fff;border-radius:50px;
+  padding:10px 26px;z-index:200;font-size:22px;opacity:0;transition:opacity .25s;pointer-events:none}
+.tk-toast.on{opacity:.95}
+.tk-confetti{position:fixed;inset:0;pointer-events:none;z-index:150}
+
+@media print{.tk-top,.noprint{display:none!important} body{background:#fff} .tk-main{overflow:visible}}
+
+/* ===== 座位圖（座位配置後，學生格子依位置擺放） ===== */
+.tk-seatmap{display:block!important;position:relative;background:#FFFDF6;border:3px dashed #F5C5D2;border-radius:24px;overflow:hidden}
+.tk-seatmap:before{content:'講　台';position:absolute;left:50%;top:6px;transform:translateX(-50%);background:#E8C99A;color:#7A4E1A;border-radius:12px;padding:0 40px;font-weight:900;font-size:18px}
+.tk-seatmap>*{position:absolute!important;transform:translate(-50%,-50%) scale(var(--k,1))!important;margin:0!important;box-sizing:border-box;transition:none}
+.tk-seatmap>.tk-unplaced{border-style:dashed!important;opacity:.85}
+.tk-seatnote{margin:0 0 6px;font-size:17px}
+.tk-seatnote a{color:#D84F6B;font-weight:800}
+.tk-sv{border:3px solid var(--line);background:#fff;border-radius:30px;padding:2px 14px;margin-left:8px;font-size:17px;cursor:pointer;font-weight:700;color:var(--ink)}
+.tk-sv.on{background:var(--mint2);border-color:var(--mint)}
+/* 座位圖裡的學生格子：寬的時候圖示、姓名、狀態排成一列（變矮），窄的時候自動換行 */
+.tk-seatmap>.seat{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:8px;row-gap:0}
+/* ===== 班級分組視窗 ===== */
+.tk-gcol{border:3px solid #fff;border-radius:18px;padding:8px;min-height:120px;cursor:pointer;box-shadow:var(--shadow)}
+.tk-ghd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:18px}
+.tk-ghd b{cursor:text;font-size:20px}
+.tk-gchip{display:inline-block;background:#fff;border:2px solid var(--line);border-radius:30px;padding:1px 10px;margin:3px;font-size:17px;cursor:pointer}
+.tk-gchip.on{background:#4AA3DF;color:#fff;border-color:#4AA3DF}
+.tk-seatmap.tk-stuview:before{top:auto;bottom:6px}

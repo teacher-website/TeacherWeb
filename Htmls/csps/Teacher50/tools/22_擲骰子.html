@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.dice{display:flex;flex-wrap:wrap;gap:30px;justify-content:center;align-items:center;min-height:300px}
+.die{width:min(26vw,250px);aspect-ratio:1;background:#fff;border-radius:30px;border:5px solid var(--line);box-shadow:0 10px 0 #F5C5D2,var(--shadow);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:clamp(10px,2vw,22px);cursor:pointer}
+.die i{border-radius:50%;background:#5D4037;width:76%;height:76%;margin:auto;visibility:hidden;display:block}
+.die i.on{visibility:visible}
+.die.r1 i.on{background:#F06A6A}
+.die.num{display:flex;align-items:center;justify-content:center;font-size:clamp(50px,8vw,100px);font-weight:900;color:#5D4037;padding:0}
+.roll{animation:rl .12s infinite}
+@keyframes rl{0%{transform:rotate(-12deg) scale(.95)}50%{transform:rotate(12deg) scale(1.05)}100%{transform:rotate(-8deg)}}
+.sum{font-size:clamp(40px,5vw,70px);font-weight:900;text-align:center}
+</style></head><body>
+<main class="tk-main">
+  <div class="row" style="justify-content:center;margin-bottom:16px">
+    <span>骰子數</span><select class="inp" id="n"></select>
+    <span>種類</span><select class="inp" id="type"><option value="6">六面（點數）</option><option value="6n">六面（數字）</option><option value="10">十面 0–9</option><option value="20">二十面 1–20</option></select>
+    <button class="btn big g" id="go">🎲 擲骰子</button>
+  </div>
+  <div class="dice" id="dice"></div>
+  <div class="sum" id="sum"></div>
+  <p class="muted" style="text-align:center" id="hist"></p>
+</main>
+<script>
+TK.init({ id: '22', help: '・選骰子數量與種類，按「擲骰子」或點骰子、按空白鍵。<br>・多顆骰子會自動加總，適合加法、機率活動；十面骰可做位值練習。<br>・下方保留最近 12 次結果。' });
+const S = TK.state({ n: 2, type: '6', hist: [] });
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+TK.$('#n').innerHTML = [1, 2, 3, 4, 5, 6].map(i => `<option>${i}</option>`).join('');
+let vals = [];
+const face = v => S.type === '6' ? `<div class="die ${v === 1 ? 'r1' : ''}">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[v].includes(i) ? 'on' : ''}"></i>`).join('')}</div>` : `<div class="die num">${v}</div>`;
+const rnd = () => S.type === '10' ? TK.rand(10) : S.type === '20' ? TK.rand(20) + 1 : TK.rand(6) + 1;
+function draw(rolling) {
+  TK.$('#n').value = S.n; TK.$('#type').value = S.type;
+  TK.$('#dice').innerHTML = vals.map(face).join('');
+  if (rolling) TK.$$('.die').forEach(d => d.classList.add('roll'));
+  TK.$('#sum').textContent = rolling || !vals.length ? '' : (vals.length > 1 ? vals.join(' ＋ ') + ' ＝ ' + vals.reduce((a, b) => a + b, 0) : '點數 ' + vals[0]);
+  TK.$('#hist').textContent = S.hist.length ? '最近：' + S.hist.join('｜') : '';
+}
+let busy = false;
+function roll() { if (busy) return; busy = true; let k = 0;
+  const it = setInterval(() => { vals = Array.from({ length: S.n }, rnd); draw(true); TK.tick();
+    if (++k > 10) { clearInterval(it); vals = Array.from({ length: S.n }, rnd); busy = false; S.hist.unshift(vals.join('+') + (vals.length > 1 ? '=' + vals.reduce((a, b) => a + b, 0) : '')); S.hist = S.hist.slice(0, 12); TK.save(); draw(); TK.ding(); window.lastRoll = vals.slice(); } }, 70); }
+TK.$('#go').onclick = roll; TK.$('#dice').onclick = roll;
+TK.$('#n').onchange = e => { S.n = +e.target.value; TK.save(); vals = Array.from({ length: S.n }, rnd); draw(); };
+TK.$('#type').onchange = e => { S.type = e.target.value; TK.save(); vals = Array.from({ length: S.n }, rnd); draw(); };
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); roll(); } });
+vals = Array.from({ length: S.n }, () => 6); draw(); TK.$('#sum').textContent = '';
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.seat{border-radius:18px;padding:10px;text-align:center;cursor:pointer;font-weight:800;font-size:22px;border:4px solid #fff;box-shadow:var(--shadow);user-select:none}
+.seat small{display:block;font-size:26px}
+.s0{background:#DFF7EC}.s1{background:#FFD6D6;border-color:#F06A6A}.s2{background:#FFF3C4;border-color:#FFB74D}.s3{background:#E3F2FD;border-color:#7EC8F5}.s4{background:#F1E9FF;border-color:#C3A6F5}
+.stat span{font-size:24px;margin-right:16px}
+</style></head><body>
+<main class="tk-main">
+  <div class="row" style="margin-bottom:10px">
+    <input type="date" class="inp" id="date"><select class="inp" id="per"></select>
+    <button class="btn sm g" id="all">全部到</button><button class="btn sm b" id="csv">⬇️ 匯出 CSV</button>
+    <div class="stat card grow" id="stat" style="padding:6px 14px"></div>
+  </div>
+  <p class="muted" style="margin:0 0 8px">點一下切換：✅到 → ❌缺 → ⏰遲 → 🤒病假 → 📝事假</p>
+  <div class="seats" id="seats"></div>
+</main>
+<script>
+TK.init({ id: '12', roster: true, seats: true, onRoster: () => render(), help: '・預設全部「到」，只要點缺席或遲到的學生。<br>・可以選日期與節次（科任老師每節點名）。<br>・匯出 CSV 包含所有日期節次，可貼到 Excel。' });
+const ST = [['✅', '到'], ['❌', '缺'], ['⏰', '遲'], ['🤒', '病假'], ['📝', '事假']];
+const S = TK.state({ rec: {} });
+let date = TK.today(), per = '整天';
+TK.$('#date').value = date;
+TK.$('#per').innerHTML = ['整天', '早自修', '第1節', '第2節', '第3節', '第4節', '第5節', '第6節', '第7節'].map(p => `<option>${p}</option>`).join('');
+const key = () => TK.rosterData().cur + '|' + date + '|' + per;
+function render() {
+  const r = TK.roster(), rec = S.rec[key()] || {};
+  TK.$('#seats').innerHTML = r.map(s => { const v = rec[s.no] || 0; return `<div class="seat s${v}" data-n="${s.no}"><small>${ST[v][0]}</small>${TK.esc(TK.label(s))}<div style="font-size:16px">${ST[v][1]}</div></div>`; }).join('');
+  const c = ST.map(() => 0); r.forEach(s => c[rec[s.no] || 0]++);
+  TK.$('#stat').innerHTML = `<span>應到 <b>${r.length}</b></span>` + ST.map((t, i) => `<span>${t[0]}${t[1]} <b>${c[i]}</b></span>`).join('');
+}
+TK.$('#seats').onclick = e => { const c = e.target.closest('[data-n]'); if (!c) return; const rec = S.rec[key()] = S.rec[key()] || {}; rec[c.dataset.n] = ((rec[c.dataset.n] || 0) + 1) % ST.length; if (!rec[c.dataset.n]) delete rec[c.dataset.n]; TK.save(); TK.tick(); render(); };
+TK.$('#date').onchange = e => { date = e.target.value || TK.today(); render(); };
+TK.$('#per').onchange = e => { per = e.target.value; render(); };
+TK.$('#all').onclick = () => { S.rec[key()] = {}; TK.save(); render(); };
+TK.$('#csv').onclick = () => {
+  const cls = TK.rosterData().cur, ks = Object.keys(S.rec).filter(k => k.startsWith(cls + '|')).sort(), r = TK.roster();
+  TK.csv(cls + '_點名_' + TK.today() + '.csv', [['座號', '姓名', ...ks.map(k => k.split('|').slice(1).join(' '))], ...r.map(s => [s.no, s.name, ...ks.map(k => ST[S.rec[k][s.no] || 0][1])])]);
+};
+render(); TK.seatmap('#seats', '.seat');
+</script>
+</body>
+</html>

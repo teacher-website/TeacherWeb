@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:320px 1fr;gap:16px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.cls{padding:10px 14px;border-radius:16px;border:3px solid var(--line);background:#fff;margin-bottom:8px;cursor:pointer;display:flex;justify-content:space-between;font-weight:700}
+.cls.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card">
+    <b>班級（點一下設為「上課班級」）</b>
+    <div id="cls" style="margin-top:8px"></div>
+    <div class="row"><button class="btn sm g" id="add">＋新增班級</button><button class="btn sm w" id="ren">改名</button><button class="btn sm r" id="del">刪除</button></div>
+  </div>
+  <div class="card col">
+    <div class="row"><b style="font-size:26px" id="title"></b><span class="pill" id="cnt"></span></div>
+    <p class="muted" style="margin:0">一行一位：「座號 姓名」（例：<b>3 陳大同</b>）；沒寫座號就接上一位往下編。<b>班級有跳號</b>（例如沒有 5 號、17 號）：直接寫座號，或先貼上姓名，再用下方「座號從…到…跳過…」套用。這份名單所有工具共用。</p>
+    <textarea class="inp" id="txt" rows="14"></textarea>
+    <div id="seatBox"></div>
+    <div class="muted" id="sum" style="font-size:18px"></div>
+    <div class="row"><button class="btn" id="save">💾 儲存名單</button><button class="btn sm b" id="imp">⬆️ 匯入 CSV／TXT</button><button class="btn sm o" id="exp">⬇️ 匯出 CSV</button><button class="btn sm w" id="sortNo">依座號排序</button><button class="btn sm p" id="grp">🧩 分組</button><a class="btn sm p" href="座位配置.html?back=11_班級名單管理.html" style="text-decoration:none">🪑 座位配置</a></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '11', help: '・可以建立多個班級（科任老師適用），點一下設為「上課班級」（首頁最上方也可以選），50 個工具都會讀這個班級的名單與資料。<br>・<b>跳號</b>：每行寫「座號 姓名」，或貼上姓名後設定「座號從 1 到 30、跳過 5,17」再按「套用座號」（跳過可寫範圍，例 20-22）。<br>・匯入 CSV：會讀「座號」與「姓名」欄；沒有標題列時，第一個數字欄當座號、最後一個文字欄當姓名。<br>・名單也會包含在各工具「💾 資料」的匯出檔中。' });
+TK.$('#seatBox').innerHTML = TK.seatToolHTML('sk');
+let d = TK.rosterData();
+const txt = TK.$('#txt');
+function render() {
+  TK.$('#cls').innerHTML = Object.keys(d.classes).map(n => `<div class="cls ${n === d.cur ? 'on' : ''}" data-c="${TK.esc(n)}"><span>${TK.esc(n)}</span><span>${TK.parseRoster(d.classes[n]).length} 人</span></div>`).join('');
+  TK.$('#title').textContent = d.cur; TK.$('#tkCls').textContent = '🏫 ' + d.cur; txt.value = TK.formatRoster(TK.parseRoster(d.classes[d.cur] || [])).join('\n'); TK.bindSeatTool(document, 'sk', txt, count); count();
+}
+function count() {
+  const r = TK.parseRoster(TK.lines(txt.value)); TK.$('#cnt').textContent = r.length + ' 人';
+  if (!r.length) { TK.$('#sum').textContent = '（留空時各工具用 1～25 號）'; return; }
+  const nos = new Set(r.map(s => s.no)), mx = r[r.length - 1].no, miss = [];
+  for (let i = r[0].no; i <= mx; i++) if (!nos.has(i)) miss.push(i);
+  const dup = TK.lines(txt.value).length - r.length;
+  TK.$('#sum').textContent = `座號 ${r[0].no}～${mx}，共 ${r.length} 人` + (miss.length ? `；沒有的座號：${miss.join('、')}` : '；沒有跳號') + (dup > 0 ? `；⚠️ 有 ${dup} 行座號重複，只保留第一個` : '');
+}
+txt.oninput = count;
+const keep = () => { const f = TK.rosterData(); d.layout = f.layout; d.groups = f.groups;  // 座位圖、分組可能在別的視窗改過，先取最新的
+  d.classes[d.cur] = TK.formatRoster(TK.parseRoster(TK.lines(txt.value))); };
+TK.$('#cls').onclick = e => { const c = e.target.closest('[data-c]'); if (!c) return; keep(); d.cur = c.dataset.c; TK.rosterSave(d); render(); };
+TK.$('#save').onclick = () => { keep(); TK.rosterSave(d); render(); TK.toast('已儲存 ' + d.classes[d.cur].length + ' 人'); };
+TK.$('#add').onclick = async () => { const n = await TK.ask('新班級名稱（例：五年三班）', ''); if (!n || d.classes[n]) return; keep(); d.classes[n] = []; d.cur = n; TK.rosterSave(d); render(); };
+TK.$('#ren').onclick = async () => { const n = await TK.ask('新名稱', d.cur); if (!n || n === d.cur || d.classes[n]) return; keep(); d.classes[n] = d.classes[d.cur]; delete d.classes[d.cur]; if (d.layout && d.layout[d.cur]) { d.layout[n] = d.layout[d.cur]; delete d.layout[d.cur]; } if (d.groups && d.groups[d.cur]) { d.groups[n] = d.groups[d.cur]; delete d.groups[d.cur]; } d.cur = n; TK.rosterSave(d); render(); };
+TK.$('#del').onclick = async () => { if (Object.keys(d.classes).length < 2) return TK.toast('至少要保留一個班級'); if (await TK.confirm('刪除「' + d.cur + '」？')) { keep(); delete d.classes[d.cur]; if (d.layout) delete d.layout[d.cur]; if (d.groups) delete d.groups[d.cur]; d.cur = Object.keys(d.classes)[0]; TK.rosterSave(d); render(); } };
+TK.$('#imp').onclick = async () => {
+  const t = await TK.pickFile('.csv,.txt'); if (!t) return;
+  const rows = TK.lines(t.replace(/^﻿/, '')).map(l => l.split(/[,\t]/).map(c => c.replace(/^"|"$/g, '').trim()));
+  const nc = rows[0].findIndex(c => /姓名|名字|name/i.test(c)), sc = rows[0].findIndex(c => /座號|號碼|座位|^no\.?$|number/i.test(c));
+  const body = nc >= 0 || sc >= 0 ? rows.slice(1) : rows;
+  const out = body.map(r => {
+    const no = sc >= 0 ? r[sc] : r.find(c => /^\d{1,3}$/.test(c));
+    const name = nc >= 0 ? r[nc] : r.filter(c => c && !/^\d+$/.test(c)).pop();
+    return ((no && /^\d+$/.test(no) ? no + ' ' : '') + (name || '')).trim();
+  }).filter(Boolean);
+  txt.value = out.join('\n'); count(); TK.toast('讀到 ' + TK.parseRoster(out).length + ' 人，按「儲存名單」確定');
+};
+TK.$('#exp').onclick = () => { keep(); TK.csv(d.cur + '_名單.csv', [['座號', '姓名'], ...TK.parseRoster(d.classes[d.cur]).map(s => [s.no, s.name === s.no + '號' ? '' : s.name])]); };
+TK.$('#grp').onclick = () => { keep(); TK.rosterSave(d); TK.editGroups(() => { d = TK.rosterData(); render(); }); };
+TK.$('#sortNo').onclick = () => { txt.value = TK.formatRoster(TK.parseRoster(TK.lines(txt.value))).join('\n'); count(); };
+render();
+</script>
+</body>
+</html>

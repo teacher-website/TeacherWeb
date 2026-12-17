@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.q{font-size:clamp(32px,3.6vw,54px);font-weight:900;text-align:center;cursor:pointer;margin:0 0 14px}
+.opts{display:flex;flex-direction:column;gap:14px}
+.op{display:grid;grid-template-columns:260px 1fr 90px 170px;gap:12px;align-items:center}
+@media(max-width:900px){.op{grid-template-columns:1fr 1fr}}
+.op .nm{font-size:28px;font-weight:800;cursor:pointer}
+.op .bar{height:62px;border-radius:30px;background:#fff;border:3px solid var(--line);overflow:hidden}
+.op .bar i{display:block;height:100%;border-radius:30px;transition:width .4s}
+.op .v{font-size:40px;font-weight:900;text-align:center}
+.hidev .op .v,.hidev .op .bar i{visibility:hidden}
+</style></head><body>
+<main class="tk-main" id="main">
+  <h2 class="q" id="q"></h2>
+  <div class="opts" id="opts"></div>
+  <div class="row" style="justify-content:center;margin-top:18px">
+    <button class="btn sm g" id="add">＋選項</button><button class="btn sm w" id="del">－選項</button>
+    <button class="btn sm b" id="hide">🙈 隱藏結果</button><button class="btn sm r" id="rs">票數歸零</button><span class="pill" id="tot"></span></div>
+</main>
+<script>
+TK.init({ id: '24', help: '・點題目或選項文字可以修改。<br>・學生舉手時，老師按該選項的 ＋ 計票（－ 可修正）。<br>・「隱藏結果」先不公布，計完再打開，避免從眾。' });
+const COL = ['#FF8FAB', '#7EC8F5', '#7ED9B0', '#FFB74D', '#C3A6F5', '#FFE08A'];
+const S = TK.state({ q: '你最喜歡哪一個季節？', opts: [['🌸 春天', 0], ['☀️ 夏天', 0], ['🍁 秋天', 0], ['❄️ 冬天', 0]], hide: false });
+function render() {
+  TK.$('#q').textContent = S.q; TK.$('#main').classList.toggle('hidev', S.hide);
+  TK.$('#hide').textContent = S.hide ? '👀 公布結果' : '🙈 隱藏結果';
+  const tot = S.opts.reduce((a, o) => a + o[1], 0), max = Math.max(1, ...S.opts.map(o => o[1]));
+  TK.$('#tot').textContent = '總票數 ' + tot;
+  TK.$('#opts').innerHTML = S.opts.map((o, i) => `<div class="op"><div class="nm" data-e="${i}">${TK.esc(o[0])}</div><div class="bar"><i style="width:${o[1] / max * 100}%;background:${COL[i % 6]}"></i></div><div class="v">${o[1]}</div>
+    <div class="row"><button class="btn g" data-i="${i}" data-v="1">＋</button><button class="btn w" data-i="${i}" data-v="-1">－</button></div></div>`).join('');
+}
+TK.$('#opts').onclick = async e => { const b = e.target.closest('[data-v]');
+  if (b) { const o = S.opts[+b.dataset.i]; o[1] = Math.max(0, o[1] + +b.dataset.v); TK.save(); render(); TK.tick(); return; }
+  const n = e.target.closest('[data-e]'); if (n) { const v = await TK.ask('選項文字', S.opts[+n.dataset.e][0]); if (v) { S.opts[+n.dataset.e][0] = v; TK.save(); render(); } } };
+TK.$('#q').onclick = async () => { const v = await TK.ask('題目', S.q); if (v) { S.q = v; TK.save(); render(); } };
+TK.$('#add').onclick = () => { if (S.opts.length < 6) { S.opts.push(['選項' + (S.opts.length + 1), 0]); TK.save(); render(); } };
+TK.$('#del').onclick = () => { if (S.opts.length > 2) { S.opts.pop(); TK.save(); render(); } };
+TK.$('#hide').onclick = () => { S.hide = !S.hide; TK.save(); render(); if (!S.hide) TK.ding(); };
+TK.$('#rs').onclick = () => { S.opts.forEach(o => o[1] = 0); TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.qc{background:#fff;border:6px solid var(--line);border-radius:36px;box-shadow:var(--shadow);padding:24px;text-align:center;min-height:min(42vh,400px);display:flex;flex-direction:column;justify-content:center;gap:10px}
+.qc .qt{font-size:clamp(34px,4.2vw,66px);font-weight:900;line-height:1.3}
+.qc .an{font-size:clamp(30px,3.6vw,56px);font-weight:900;color:#2E9E6A;min-height:1.2em}
+.tm{height:20px;border-radius:12px;background:#FFE1EA;overflow:hidden;margin:12px 0}
+.tm i{display:block;height:100%;background:var(--orange);transition:width .2s linear}
+.teams{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.team{min-width:150px;text-align:center;padding:10px}
+.team b{font-size:44px;display:block;line-height:1.1}
+</style></head><body>
+<main class="tk-main">
+  <div class="row" style="margin-bottom:8px"><span class="pill" id="no"></span><span class="grow"></span><span>限時</span><select class="inp" id="sec"><option>10</option><option>15</option><option>20</option><option>30</option><option>60</option></select><span>秒</span><select class="inp" id="nt"></select><button class="btn sm p" id="edit">✏️ 題庫</button></div>
+  <div class="qc"><div class="qt" id="qt">按「下一題」開始</div><div class="an" id="an"></div></div>
+  <div class="tm"><i id="bar" style="width:0"></i></div>
+  <div class="row" style="justify-content:center;margin-bottom:12px"><button class="btn big g" id="next">➡️ 下一題</button><button class="btn big o" id="show">👀 公布答案</button><button class="btn w" id="rs">分數歸零</button></div>
+  <div class="teams" id="teams"></div>
+</main>
+<script>
+TK.init({ id: '41', help: '・題庫一行一題「題目|答案」。按「下一題」開始倒數，時間到會響鈴。<br>・按「公布答案」顯示答案，再點答對組別的分數卡加分（點右下 − 可扣分）。<br>・題目隨機出現不重複，出完會重新洗牌。' });
+const TC = ['#FFD6E0', '#E3F2FD', '#DFF7EC', '#FFF3C4', '#F1E9FF', '#FFE0CC'];
+const S = TK.state({ qs: ['台灣最長的河流？|濁水溪', '1 公尺等於幾公分？|100 公分', '水在幾度會結冰？|0 度', '「三人行」下一句？|必有我師焉', '7 × 8 = ?|56', '光合作用需要什麼氣體？|二氧化碳', '一個星期有幾天？|7 天', '英文的「謝謝」怎麼說？|Thank you'], sec: '20', nt: 4, sc: [0, 0, 0, 0, 0, 0] });
+let pool = [], cur = -1, n = 0, timer = null;
+TK.$('#nt').innerHTML = [2, 3, 4, 5, 6].map(i => `<option value="${i}">${i} 組</option>`).join('');
+function teams() { TK.$('#teams').innerHTML = Array.from({ length: S.nt }, (_, i) => `<div class="card team" data-t="${i}" style="background:${TC[i]};cursor:pointer">第${i + 1}組<b>${S.sc[i]}</b><span data-m="${i}" class="muted" style="font-size:22px">−</span></div>`).join(''); TK.$('#nt').value = S.nt; TK.$('#sec').value = S.sec; }
+function next() { if (!pool.length) pool = TK.shuffle([...S.qs.keys()]); cur = pool.pop(); n++; const [q] = S.qs[cur].split('|');
+  TK.$('#qt').textContent = q; TK.$('#an').textContent = ''; TK.$('#no').textContent = '第 ' + n + ' 題'; TK.$('.qc').classList.remove('pop'); void TK.$('.qc').offsetWidth; TK.$('.qc').classList.add('pop');
+  clearInterval(timer); const T = +S.sec, t0 = Date.now(); let lastS = T;
+  timer = setInterval(() => { const l = T - (Date.now() - t0) / 1000; TK.$('#bar').style.width = Math.max(0, l / T * 100) + '%'; const s = Math.ceil(l); if (s !== lastS && s <= 3 && s > 0) TK.tick(); lastS = s; if (l <= 0) { clearInterval(timer); TK.alarm(); } }, 100); }
+TK.$('#next').onclick = next;
+TK.$('#show').onclick = () => { if (cur < 0) return; clearInterval(timer); TK.$('#an').textContent = '答案：' + (S.qs[cur].split('|')[1] || '（未設定）'); TK.ding(); };
+TK.$('#teams').onclick = e => { const m = e.target.closest('[data-m]'); if (m) { S.sc[+m.dataset.m]--; TK.save(); teams(); return; } const t = e.target.closest('[data-t]'); if (t) { S.sc[+t.dataset.t]++; TK.save(); teams(); TK.ding(); } };
+TK.$('#rs').onclick = () => { S.sc = [0, 0, 0, 0, 0, 0]; TK.save(); teams(); };
+TK.$('#nt').onchange = e => { S.nt = +e.target.value; TK.save(); teams(); };
+TK.$('#sec').onchange = e => { S.sec = e.target.value; TK.save(); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一題：題目|答案', S.qs.join('\n'), true); if (v != null && TK.lines(v).length) { S.qs = TK.lines(v); pool = []; TK.save(); } };
+teams();
+</script>
+</body>
+</html>

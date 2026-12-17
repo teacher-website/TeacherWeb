@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>座位配置</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.ctl .sep{width:2px;height:34px;background:var(--line);margin:0 4px}
+.area{position:relative;height:calc(100vh - 230px);min-height:440px;background:#FFFDF6 linear-gradient(90deg,rgba(245,197,210,.18) 1px,transparent 1px) 0 0/5% 100%,linear-gradient(rgba(245,197,210,.18) 1px,transparent 1px) 0 0/100% 5%;border:3px dashed #F5C5D2;border-radius:24px;overflow:hidden;touch-action:none;user-select:none}
+.desk{position:absolute;left:50%;top:6px;transform:translateX(-50%);background:#E8C99A;color:#7A4E1A;border-radius:12px;padding:0 50px;font-weight:900;font-size:20px}
+.tray{position:absolute;left:0;right:0;bottom:0;height:20%;background:rgba(255,224,138,.35);border-top:3px dashed #FFB74D;display:flex;align-items:flex-start;padding:4px 12px;font-size:16px;color:#B26A00;font-weight:800}
+.sc{position:absolute;transform:translate(-50%,-50%);background:#fff;border:3px solid var(--line);border-radius:16px;padding:8px 4px;text-align:center;font-weight:800;font-size:19px;cursor:grab;box-shadow:var(--shadow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc.un{border-style:dashed;background:#FFF8E1}
+.sc.on{border-color:#4AA3DF;background:#E3F2FD;box-shadow:0 0 0 3px #4AA3DF55}
+.sc.drag{cursor:grabbing;z-index:9}
+.sc.tgt{border-color:#F06A6A;background:#FFE3E3}
+.band{position:absolute;border:3px dashed #4AA3DF;background:rgba(126,200,245,.15);border-radius:8px;pointer-events:none;z-index:8}
+.tip{font-size:16px;margin:6px 0 0}
+.area.stu .desk{top:auto;bottom:6px}
+.area.stu .tray{bottom:auto;top:0;border-top:none;border-bottom:3px dashed #FFB74D;align-items:flex-end;padding-bottom:6px}
+.vbtn.on{background:#FFE08A;border-color:#FFB74D}
+.adlg .opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.adlg .opt{border:3px solid var(--line);background:#fff;border-radius:16px;padding:6px 14px;cursor:pointer;font-size:19px;font-weight:700}
+.adlg .opt.on{border-color:#F06A6A;background:#FFE3E3}
+.adlg .opt.blue.on{border-color:#4AA3DF;background:#E3F2FD}
+.adlg svg{width:100%;max-height:46vh;background:#FFFDF6;border:3px dashed #F5C5D2;border-radius:18px}
+</style>
+</head>
+<body>
+<main class="tk-main">
+  <div class="ctl">
+    <b>🏫</b><select class="inp" id="cls"></select>
+    <span class="pill" id="info"></span>
+    <button class="btn sm w vbtn" id="view">👀 學生視角（講台在上）</button>
+    <button class="btn sm o" id="auto">🪄 自動排列…</button>
+    <span class="grow"></span>
+    <button class="btn sm g" id="exp">⬇️ 匯出班級（名單＋座位＋分組）</button>
+    <button class="btn sm b" id="imp">⬆️ 匯入</button>
+    <a class="btn sm p" id="back" style="text-decoration:none;display:none">↩ 回到工具</a>
+  </div>
+  <div class="ctl">
+    <b>整堆調整：</b>
+    <button class="btn sm b" id="all">☑️ 全選</button>
+    <button class="btn sm w" id="none">取消選取</button>
+    <span class="pill" id="selInfo">未選取</span>
+    <div class="sep"></div>
+    <button class="btn sm w" id="center">⊕ 置中</button>
+    <button class="btn sm w" id="fit">⛶ 撐滿教室</button>
+    <button class="btn sm w" id="tight">間距 －</button>
+    <button class="btn sm w" id="loose">間距 ＋</button>
+    <button class="btn sm w" id="flip">↔ 左右翻轉</button>
+    <div class="sep"></div>
+    <button class="btn sm o" id="undo">↶ 復原</button>
+    <label><input type="checkbox" id="snap" checked> 對齊格線</label>
+    <button class="btn sm w" id="clear">🧹 清除座位圖</button>
+  </div>
+  <div class="area" id="area"><div class="desk">講　台</div><div class="tray" id="tray">⬇ 還沒排座位（拖到上面的空位；拖回這裡＝取消座位）</div></div>
+  <p class="muted tip">🖱 <b>整堆移動</b>：在空白處按住拉出藍色框選取多位學生（或按「全選」、Ctrl／Shift＋點學生加選），再拖曳其中一位，整堆一起移動；方向鍵可微調（按住 Shift 一次移 5 格）。單獨拖到另一位學生身上＝互換。「置中、撐滿教室、間距、左右翻轉」作用在選取的學生，沒選取就作用在全部。</p>
+</main>
+<script>
+TK.init({ id: 'seat', name: '座位配置', icon: '🪑', noData: true, help: '・每個班級各自一張座位圖。「👀 學生視角」講台在上（學生坐在位子上往講台看）；「老師視角」講台在下、左右相反（老師站在講台往台下看），只是換個方向看，座位本身不變。<br>・「🪄 自動排列」：選教室有幾行、走道、① 1 號坐哪個角、② <b style="color:#F03E3E">紅色箭頭</b>先橫著排還是直著排、③ <b style="color:#1C7ED6">藍色箭頭</b>換行時回到同一邊或 S 型來回，預覽圖會畫出順序，按套用一次排好，再拖曳微調。<br>・<b>整堆移動</b>：在空白處拉框選取（或全選、Ctrl／Shift＋點），拖曳其中一位整堆一起走；方向鍵微調。<br>・置中／撐滿教室／間距／左右翻轉：一次調整選取的學生（沒選就是全部）。<br>・拖到另一位學生身上會互換位置；拖回下方黃色區域＝取消座位。↶ 復原（Ctrl＋Z）。<br>・「匯出班級」把班級名稱、名單、座位一起存成 JSON；換電腦或給別的老師時用「匯入」。<br>・「清除座位圖」後，各工具恢復成依座號排列的格子。' });
+const back = new URLSearchParams(location.search).get('back');
+if (back) { const b = TK.$('#back'); b.href = back; b.style.display = ''; }
+const area = TK.$('#area');
+let lay = {}, sel = new Set(), hist = [];
+const clone = o => JSON.parse(JSON.stringify(o));
+const round1 = v => Math.round(v * 10) / 10;
+const LIM = { x0: 4, x1: 96, y0: 12, y1: 76 };
+/* 視角：座位一律用「學生視角」存（講台在上，學生坐著往講台看）；老師視角＝老師站在講台往台下看，畫面轉 180 度（講台在下、左右相反）。
+   變數 stu 為 true 表示「轉 180 度（講台在下）」＝老師視角（沿用舊名稱，存檔格式不變） */
+const VKEY = 'seatview';
+let stu = !!(((TK.get(VKEY, {}) || {}).seat || {}).stu);
+const D = v => stu ? 100 - v : v;   // 老師座標 ↔ 畫面座標（轉 180 度，來回都是同一個算式）
+function setView(v) { stu = v; const all = TK.get(VKEY, {}) || {}; all.seat = Object.assign(all.seat || {}, { stu }); TK.set(VKEY, all); render(); }
+TK.$('#view').onclick = () => setView(!stu);
+
+function render() {
+  const d = TK.rosterData();
+  TK.$('#cls').innerHTML = Object.keys(d.classes).map(n => `<option ${n === d.cur ? 'selected' : ''}>${TK.esc(n)}</option>`).join('');
+  lay = clone(TK.layout() || {});
+  const r = TK.roster(); sel = new Set([...sel].filter(n => r.some(s => s.no === n)));
+  TK.$$('.sc', area).forEach(e => e.remove());
+  const W = area.clientWidth, w = Math.max(96, Math.min(168, W * .105)); let k = 0;
+  r.forEach(s => {
+    const e = TK.el('div', { class: 'sc' + (sel.has(s.no) ? ' on' : ''), 'data-n': s.no }); e.textContent = TK.label(s); e.style.width = w + 'px';
+    const p = lay[s.no];
+    if (p) { e.style.left = D(p[0]) + '%'; e.style.top = D(p[1]) + '%'; }
+    else { e.classList.add('un'); e.style.left = D(5 + (k % 13) * 7.5) + '%'; e.style.top = D(Math.min(96, 87 + Math.floor(k / 13) * 8)) + '%'; k++; }
+    area.appendChild(e);
+  });
+  area.classList.toggle('stu', stu);
+  TK.$('#view').textContent = stu ? '👀 老師視角（講台在下）' : '👀 學生視角（講台在上）'; TK.$('#view').classList.toggle('on', stu);
+  TK.$('#tray').textContent = stu ? '⬆ 還沒排座位（拖到下面的空位；拖回這裡＝取消座位）' : '⬇ 還沒排座位（拖到上面的空位；拖回這裡＝取消座位）';
+  info();
+}
+function info() {
+  const r = TK.roster();
+  TK.$('#info').textContent = `${r.length} 人・已排 ${r.filter(s => lay[s.no]).length}` + (TK.rosterIsDefault() ? '（尚未輸入名單，用 1～25 號）' : '');
+  TK.$('#selInfo').textContent = sel.size ? `已選 ${sel.size} 人` : '未選取';
+  TK.$$('.sc', area).forEach(e => e.classList.toggle('on', sel.has(+e.dataset.n)));
+}
+function commit() { TK.saveLayout(TK.cls(), lay); }
+function remember() { hist.push(clone(lay)); if (hist.length > 50) hist.shift(); }
+const posOf = n => { const e = TK.$(`.sc[data-n="${n}"]`, area); return lay[n] ? lay[n].slice() : [D(parseFloat(e.style.left)), D(parseFloat(e.style.top))]; };
+const targets = () => sel.size ? [...sel] : Object.keys(lay).map(Number);
+
+/* ---- 拖曳（單一或整堆）與拉框選取 ---- */
+let drag = null, band = null;
+const pctRaw = e => { const b = area.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 100, (e.clientY - b.top) / b.height * 100]; };   // 畫面座標
+const pct = e => pctRaw(e).map(D);   // 老師座標
+area.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.sc'); area.setPointerCapture(e.pointerId);
+  if (c) {
+    const n = +c.dataset.n;
+    if (e.ctrlKey || e.shiftKey || e.metaKey) { sel.has(n) ? sel.delete(n) : sel.add(n); info(); return; }
+    if (!sel.has(n)) { sel = new Set([n]); info(); }
+    const group = [...sel];
+    drag = { n, group, start: pct(e), from: Object.fromEntries(group.map(m => [m, posOf(m)])), moved: false, tgt: null };
+    group.forEach(m => TK.$(`.sc[data-n="${m}"]`, area).classList.add('drag'));
+  } else {
+    const p = pctRaw(e); band = { p, el: TK.el('div', { class: 'band' }), add: e.ctrlKey || e.shiftKey || e.metaKey }; area.appendChild(band.el);
+  }
+});
+area.addEventListener('pointermove', e => {
+  const p = drag ? pct(e) : pctRaw(e);
+  if (drag) {
+    const dx = p[0] - drag.start[0], dy = p[1] - drag.start[1]; if (Math.abs(dx) + Math.abs(dy) > .3) drag.moved = true;
+    drag.group.forEach(m => { const f = drag.from[m], el = TK.$(`.sc[data-n="${m}"]`, area); el.style.left = D(f[0] + dx) + '%'; el.style.top = D(f[1] + dy) + '%'; });
+    if (drag.group.length === 1) { const me = TK.$(`.sc[data-n="${drag.n}"]`, area); me.style.visibility = 'hidden'; const u = document.elementFromPoint(e.clientX, e.clientY); me.style.visibility = '';
+      const t = u && u.closest('.sc'); if (drag.tgt && drag.tgt !== t) drag.tgt.classList.remove('tgt'); drag.tgt = t && t !== me ? t : null; if (drag.tgt) drag.tgt.classList.add('tgt'); }
+  } else if (band) {
+    const x0 = Math.min(band.p[0], p[0]), y0 = Math.min(band.p[1], p[1]);
+    Object.assign(band.el.style, { left: x0 + '%', top: y0 + '%', width: Math.abs(p[0] - band.p[0]) + '%', height: Math.abs(p[1] - band.p[1]) + '%' }); band.q = p;
+  }
+});
+area.addEventListener('pointerup', e => {
+  if (drag) {
+    const p = pct(e); let dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
+    TK.$$('.sc.drag', area).forEach(el => el.classList.remove('drag'));
+    if (!drag.moved) { drag = null; return; }
+    remember();
+    const one = drag.group.length === 1, n = drag.n;
+    if (one && drag.tgt) {                       // 互換
+      const m = +drag.tgt.dataset.n, a = lay[n], b = lay[m];
+      if (b) lay[n] = b.slice(); else delete lay[n];
+      if (a) lay[m] = a.slice(); else delete lay[m]; TK.tick();
+    } else if (drag.from[n][1] + dy > 80) {      // 拖到下方＝取消座位
+      drag.group.forEach(m => delete lay[m]);
+    } else {
+      if (TK.$('#snap').checked) { if (one) { dx = Math.round((drag.from[n][0] + dx) / 2.5) * 2.5 - drag.from[n][0]; dy = Math.round((drag.from[n][1] + dy) / 2.5) * 2.5 - drag.from[n][1]; } else { dx = Math.round(dx / 2.5) * 2.5; dy = Math.round(dy / 2.5) * 2.5; } }
+      // 整堆一起夾在教室範圍內（保持彼此距離）
+      const xs = drag.group.map(m => drag.from[m][0] + dx), ys = drag.group.map(m => drag.from[m][1] + dy);
+      const sx = Math.max(0, LIM.x0 - Math.min(...xs)) - Math.max(0, Math.max(...xs) - LIM.x1), sy = Math.max(0, LIM.y0 - Math.min(...ys)) - Math.max(0, Math.max(...ys) - LIM.y1);
+      drag.group.forEach(m => { lay[m] = [round1(drag.from[m][0] + dx + sx), round1(drag.from[m][1] + dy + sy)]; });
+    }
+    drag = null; commit(); render();
+  } else if (band) {
+    const q = band.q || band.p; band.el.remove();
+    const x0 = Math.min(band.p[0], q[0]), x1 = Math.max(band.p[0], q[0]), y0 = Math.min(band.p[1], q[1]), y1 = Math.max(band.p[1], q[1]);
+    if (!band.add) sel = new Set();
+    if (x1 - x0 > .5 || y1 - y0 > .5) TK.$$('.sc', area).forEach(el => { const x = parseFloat(el.style.left), y = parseFloat(el.style.top); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) sel.add(+el.dataset.n); });
+    band = null; info();
+  }
+});
+
+/* ---- 整堆調整 ---- */
+function transform(fn, msg) {
+  const t = targets().filter(n => lay[n]); if (!t.length) return TK.toast('還沒有排好座位的學生');
+  remember();
+  const xs = t.map(n => lay[n][0]), ys = t.map(n => lay[n][1]);
+  const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; box.cx = (box.x0 + box.x1) / 2; box.cy = (box.y0 + box.y1) / 2;
+  t.forEach(n => { lay[n] = fn(lay[n], box).map(v => round1(v)); lay[n][0] = Math.max(LIM.x0, Math.min(LIM.x1, lay[n][0])); lay[n][1] = Math.max(LIM.y0, Math.min(LIM.y1, lay[n][1])); });
+  commit(); render(); if (msg) TK.toast(msg);
+}
+const midX = (LIM.x0 + LIM.x1) / 2, midY = (LIM.y0 + LIM.y1) / 2;
+TK.$('#center').onclick = () => transform((p, b) => [p[0] - b.cx + midX, p[1] - b.cy + midY], '已置中');
+TK.$('#fit').onclick = () => transform((p, b) => [b.x1 > b.x0 ? LIM.x0 + 2 + (p[0] - b.x0) / (b.x1 - b.x0) * (LIM.x1 - LIM.x0 - 4) : midX, b.y1 > b.y0 ? LIM.y0 + (p[1] - b.y0) / (b.y1 - b.y0) * (LIM.y1 - LIM.y0) : midY], '已撐滿教室');
+TK.$('#tight').onclick = () => transform((p, b) => [b.cx + (p[0] - b.cx) * .88, b.cy + (p[1] - b.cy) * .88]);
+TK.$('#loose').onclick = () => transform((p, b) => [b.cx + (p[0] - b.cx) * 1.12, b.cy + (p[1] - b.cy) * 1.12]);
+TK.$('#flip').onclick = () => transform((p, b) => [b.cx * 2 - p[0], p[1]], '已左右翻轉');
+TK.$('#all').onclick = () => { sel = new Set(TK.roster().map(s => s.no)); info(); };
+TK.$('#none').onclick = () => { sel = new Set(); info(); };
+TK.$('#undo').onclick = () => { if (!hist.length) return TK.toast('沒有可以復原的動作'); lay = hist.pop(); commit(); render(); };
+document.addEventListener('keydown', e => {
+  if (TK.dialogOpen() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); TK.$('#undo').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); TK.$('#all').click(); return; }
+  if (e.key === 'Escape') { TK.$('#none').click(); return; }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!dir || !sel.size) return;
+  e.preventDefault(); const s = (e.shiftKey ? 5 : 1) * (stu ? -1 : 1); transform(p => [p[0] + dir[0] * s, p[1] + dir[1] * s]);
+});
+
+/* ---- 自動排列、清除、班級、匯出入 ---- */
+/* 自動排列：起點（左上／右上／左下／右下，以「現在的視角」來看）＋紅色箭頭先走的方向（直的或橫的）→ 藍色箭頭往另一邊換行 */
+const AKEY = 'seatauto';
+function autoCells(C, R, o) {   // 回傳畫面上的格子順序 [[行, 排]...]（0 起，行由左到右、排由上到下）
+  let cs = [...Array(C).keys()], rs = [...Array(R).keys()];
+  if (o.corner[1] === 'r') cs.reverse(); if (o.corner[0] === 'b') rs.reverse();
+  const out = [];
+  if (o.first === 'h') rs.forEach((r, i) => (o.snake && i % 2 ? cs.slice().reverse() : cs).forEach(c => out.push([c, r])));
+  else cs.forEach((c, i) => (o.snake && i % 2 ? rs.slice().reverse() : rs).forEach(r => out.push([c, r])));
+  return { cells: out, cs, rs };
+}
+/* 依設定算出：格子總數、排數、每個可坐的位置（順序）、學生→位置 */
+function autoPlan(o) {
+  const r = TK.roster(), C = o.cols, maxNo = Math.max(...r.map(s => s.no)), need = o.byNo ? maxNo : r.length;
+  const skip = new Set(); String(o.skip || '').split(/[,，、\s]+/).forEach(p => { const m = p.match(/^(\d+)\s*[-~～－]\s*(\d+)$/); if (m) { for (let k = +m[1]; k <= +m[2]; k++) skip.add(k); } else if (/^\d+$/.test(p)) skip.add(+p); });
+  const R = o.rows ? +o.rows : Math.max(1, Math.ceil((need + skip.size) / C));
+  const { cells } = autoCells(C, R, o);
+  const usable = cells.filter((c, i) => !skip.has(i + 1));    // 「空著的位置」用整個格子的順序編號（1 起）
+  const at = {}, lost = [];
+  r.forEach((s, i) => { const k = o.byNo ? s.no - 1 : i; if (k < usable.length) at[s.no] = usable[k]; else lost.push(s); });
+  return { r, C, R, cells, skip, at, lost };
+}
+function autoLayout(o) {   // 回傳存檔座標的 lay
+  const { r, C, R, at } = autoPlan(o), pair = o.pair;
+  const gaps = pair ? Math.floor((C - 1) / pair) : 0, unit = 84 / Math.max(1, (C - 1) + gaps * .8);
+  const colX = c => 8 + (c + (pair ? Math.floor(c / pair) * .8 : 0)) * unit + (C === 1 ? 42 : 0);   // 老師座標的第 c 行
+  const rowY = t => R > 1 ? 16 + t * 58 / (R - 1) : 40;
+  const L = {};
+  r.forEach(s => { if (!at[s.no]) return; const [dc, dr] = at[s.no]; const tc = stu ? C - 1 - dc : dc, tr = stu ? R - 1 - dr : dr; L[s.no] = [round1(colX(tc)), round1(rowY(tr))]; });
+  return L;
+}
+function previewSVG(o) {
+  const P = autoPlan(o), { C, R } = P, W = 700, H = 380, x0 = 60, x1 = W - 60, y0 = stu ? 30 : 70, y1 = stu ? H - 70 : H - 30;
+  const X = c => C > 1 ? x0 + c * (x1 - x0) / (C - 1) : W / 2, Y = rr => R > 1 ? y0 + rr * (y1 - y0) / (R - 1) : H / 2;
+  const { cells, cs, rs } = autoCells(C, R, o), at = {}, ord = {}; P.r.forEach(s => { if (P.at[s.no]) at[P.at[s.no].join(',')] = s; }); cells.forEach((c, i) => ord[c.join(',')] = i + 1);
+  const bw = Math.min(70, (x1 - x0) / Math.max(1, C - 1) * .7 || 70), bh = Math.min(30, (y1 - y0) / Math.max(1, R - 1) * .7 || 30);
+  let h = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs>
+    <marker id="mr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#F03E3E"/></marker>
+    <marker id="mb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1C7ED6"/></marker></defs>
+    <rect x="${W / 2 - 70}" y="${stu ? H - 26 : 6}" width="140" height="22" rx="8" fill="#E8C99A"/><text x="${W / 2}" y="${stu ? H - 10 : 22}" text-anchor="middle" font-size="15" font-weight="900" fill="#7A4E1A">講　台</text>`;
+  for (let c = 0; c < C; c++) for (let rr = 0; rr < R; rr++) { const key = c + ',' + rr, s = at[key], sk = P.skip.has(ord[key]);
+    if (!s) { h += `<rect x="${X(c) - bw / 2}" y="${Y(rr) - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="none" stroke="#D9C5CC" stroke-width="2" stroke-dasharray="5 4"/>` + (sk ? `<text x="${X(c)}" y="${Y(rr) + 5}" text-anchor="middle" font-size="14" fill="#F06A6A">✕</text>` : ''); continue; }
+    h += `<rect x="${X(c) - bw / 2}" y="${Y(rr) - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="#fff" stroke="#F5C5D2" stroke-width="2"/><text x="${X(c)}" y="${Y(rr) + 5}" text-anchor="middle" font-size="${Math.min(16, bh * .55)}" font-weight="800" fill="#4A4A4A">${s.no}</text>`; }
+  // 紅色：第一條線（先走的方向）；藍色：換到下一條線的方向
+  const [c0, r0] = cells[0], lineLen = o.first === 'h' ? C : R, [ce, re] = cells[Math.min(lineLen, cells.length) - 1];
+  const off = o.first === 'h' ? [0, -(bh / 2 + 9) * (o.corner[0] === 'b' ? -1 : 1)] : [-(bw / 2 + 12) * (o.corner[1] === 'r' ? -1 : 1), 0];
+  if (lineLen > 1) h += `<line x1="${X(c0) + off[0]}" y1="${Y(r0) + off[1]}" x2="${X(ce) + off[0]}" y2="${Y(re) + off[1]}" stroke="#F03E3E" stroke-width="6" marker-end="url(#mr)"/>`;
+  const nxt = o.first === 'h' ? [c0, rs[1]] : [cs[1], r0];
+  if (nxt[0] != null && nxt[1] != null) { const boff = o.first === 'h' ? [-(bw / 2 + 12) * (o.corner[1] === 'r' ? -1 : 1), 0] : [0, -(bh / 2 + 9) * (o.corner[0] === 'b' ? -1 : 1)];
+    h += `<line x1="${X(c0) + boff[0]}" y1="${Y(r0) + boff[1]}" x2="${X(nxt[0]) + boff[0]}" y2="${Y(nxt[1]) + boff[1]}" stroke="#1C7ED6" stroke-width="6" marker-end="url(#mb)"/>`; }
+  return h + '</svg>';
+}
+TK.$('#auto').onclick = () => {
+  const o = Object.assign({ cols: 6, rows: 0, pair: 0, corner: 'tl', first: 'h', snake: false, byNo: false, skip: '' }, TK.get(AKEY, {}) || {});
+  const dlg = TK.dialog('🪄 自動排列（' + (stu ? '老師視角：講台在下' : '學生視角：講台在上') + '）', `<div class="adlg">
+    <div class="opts"><b>教室有</b><select class="inp" id="aC">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option>${n}</option>`).join('')}</select><b>行（直的）×</b>
+      <select class="inp" id="aR"><option value="0">自動</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => `<option>${n}</option>`).join('')}</select><b>列（橫的）</b>
+      <select class="inp" id="aP"><option value="0">不分走道</option><option value="2">每 2 行一條走道</option><option value="3">每 3 行一條走道</option></select><span class="muted" id="aInfo"></span></div>
+    <div class="opts"><b>① 起點（1 號坐哪個角）</b>${[['tl', '↘ 左上'], ['tr', '↙ 右上'], ['bl', '↗ 左下'], ['br', '↖ 右下']].map(c => `<span class="opt" data-corner="${c[0]}">${c[1]}</span>`).join('')}</div>
+    <div class="opts"><b style="color:#F03E3E">② 紅色箭頭先走</b><span class="opt" data-first="h">↔ 橫的（一排排完換下一排）</span><span class="opt" data-first="v">↕ 直的（一行排完換下一行）</span></div>
+    <div class="opts"><b style="color:#1C7ED6">③ 藍色箭頭換行</b><span class="opt blue" data-snake="0">每次回到同一邊開始</span><span class="opt blue" data-snake="1">S 型來回（蛇行）</span></div>
+    <div class="opts"><label><input type="checkbox" id="aByNo"> 依座號放（缺的座號留空位，例如沒有 4 號，第 4 個位置就空著）</label></div>
+    <div class="opts"><b>這些位置空著</b><input class="inp" id="aSkip" placeholder="例：5,12,20-22（照排列順序數第幾個位置）" style="width:340px"><span class="muted">例如壞掉的電腦、柱子</span></div>
+    <div id="aPrev"></div><div id="aWarn" style="color:#D84F6B;font-weight:800"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="aOk">🪄 套用</button><button class="btn w" id="aNo">取消</button><span class="muted">套用後還是可以拖曳微調；按「↶ 復原」可回到原本的座位。</span></div></div>`);
+  TK.$('.tk-dlg', dlg).style.width = 'min(980px,96vw)';
+  const upd = () => {
+    TK.$('#aC', dlg).value = o.cols; TK.$('#aR', dlg).value = o.rows || 0; TK.$('#aP', dlg).value = o.pair; TK.$('#aByNo', dlg).checked = !!o.byNo; if (document.activeElement !== TK.$('#aSkip', dlg)) TK.$('#aSkip', dlg).value = o.skip || '';
+    TK.$$('[data-corner]', dlg).forEach(e => e.classList.toggle('on', e.dataset.corner === o.corner));
+    TK.$$('[data-first]', dlg).forEach(e => e.classList.toggle('on', e.dataset.first === o.first));
+    TK.$$('[data-snake]', dlg).forEach(e => e.classList.toggle('on', +e.dataset.snake === +o.snake));
+    const P = autoPlan(o), n = P.r.length, cap = P.C * P.R - [...P.skip].filter(k => k <= P.C * P.R).length;
+    TK.$('#aInfo', dlg).textContent = `${n} 人 → ${P.C} 行 × ${P.R} 列＝${P.C * P.R} 個位置（可坐 ${cap}，空 ${cap - Object.keys(P.at).length}）`;
+    TK.$('#aWarn', dlg).textContent = P.lost.length ? `⚠️ 位置不夠，${P.lost.map(TK.label).join('、')} 沒排到（會放在「還沒排座位」區），請增加列數或行數。` : '';
+    TK.$('#aPrev', dlg).innerHTML = previewSVG(o);
+  };
+  dlg.addEventListener('click', e => { const t = e.target.closest('[data-corner],[data-first],[data-snake]'); if (!t) return;
+    if (t.dataset.corner) o.corner = t.dataset.corner; if (t.dataset.first) o.first = t.dataset.first; if (t.dataset.snake != null) o.snake = t.dataset.snake === '1'; upd(); });
+  TK.$('#aC', dlg).onchange = e => { o.cols = +e.target.value; upd(); };
+  TK.$('#aP', dlg).onchange = e => { o.pair = +e.target.value; upd(); };
+  TK.$('#aR', dlg).onchange = e => { o.rows = +e.target.value; upd(); };
+  TK.$('#aByNo', dlg).onchange = e => { o.byNo = e.target.checked; upd(); };
+  TK.$('#aSkip', dlg).oninput = e => { o.skip = e.target.value; upd(); };
+  TK.$('#aNo', dlg).onclick = () => TK.closeDialog();
+  TK.$('#aOk', dlg).onclick = () => { TK.set(AKEY, o); remember(); lay = autoLayout(o); sel = new Set(); commit(); TK.closeDialog(); render(); TK.ding(); };
+  upd();
+};
+TK.$('#clear').onclick = async () => { if (await TK.confirm('清除「' + TK.esc(TK.cls()) + '」的座位圖？（各工具會恢復成依座號排列）')) { remember(); lay = {}; commit(); render(); } };
+TK.$('#cls').onchange = e => { TK.setClass(e.target.value); TK.toast('🏫 上課班級：' + e.target.value); sel = new Set(); hist = []; render(); TK.$('#tkCls').textContent = '🏫 ' + e.target.value; };
+TK.$('#exp').onclick = () => { const d = TK.rosterData(), c = d.cur;
+  TK.download(c + '_名單與座位_' + TK.today() + '.json', JSON.stringify({ app: 'tk50', kind: 'class', class: c, time: new Date().toISOString(), roster: d.classes[c] || [], layout: (d.layout || {})[c] || {}, groups: (d.groups || {})[c] || null }, null, 1)); };
+TK.$('#imp').onclick = async () => { const t = await TK.pickFile('.json'); if (t && TK.importJSON(t)) { try { const o = JSON.parse(t); if (o.kind === 'class') TK.setClass(o.class); } catch (e) { } location.reload(); } };
+addEventListener('resize', render);
+window.seatApi = { layout: () => lay, sel: () => [...sel], render };
+render();
+</script>
+</body>
+</html>

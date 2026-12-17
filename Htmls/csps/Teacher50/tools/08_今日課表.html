@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:380px 1fr;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.clock{font-size:clamp(44px,4.4vw,76px);font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
+.per{display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:20px;background:#fff;border:3px solid var(--line);margin-bottom:8px;font-size:26px}
+.per .tm{font-size:18px;color:var(--ink2);width:130px}
+.per b{flex:1}
+.per.now{background:#FFE08A;border-color:#FFB74D;transform:scale(1.02);font-size:32px}
+.per.past{opacity:.45}
+.cd{font-size:clamp(30px,3vw,44px);font-weight:900;text-align:center}
+table.ed input{width:100%;border:2px solid #FBE7EC;border-radius:8px;padding:4px;font-size:16px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="col">
+    <div class="card"><div class="clock" id="clk"></div><div style="text-align:center" id="dt"></div></div>
+    <div class="card" style="background:var(--lemon2)"><div class="cd" id="cd"></div></div>
+    <div class="row"><select class="inp" id="wd"></select><button class="btn sm o" id="edit">✏️ 編輯課表與時間</button></div>
+  </div>
+  <div id="list"></div>
+</div>
+</main>
+<script>
+TK.init({ id: '08', help: '・依目前時間自動標示「現在這一節」，並倒數到下課或上課。<br>・按「編輯課表與時間」修改每節的時間與週一到週五的科目。<br>・左下角可切換看別天的課表。' });
+const DAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const S = TK.state({
+  periods: [['早自修', '07:50', '08:30'], ['第1節', '08:40', '09:20'], ['第2節', '09:30', '10:10'], ['第3節', '10:30', '11:10'], ['第4節', '11:20', '12:00'], ['午餐午休', '12:00', '13:20'], ['第5節', '13:30', '14:10'], ['第6節', '14:20', '15:00'], ['第7節', '15:20', '16:00']],
+  subj: { 1: ['晨光', '國語', '數學', '英語', '自然', '午餐午休', '體育', '社會', ''], 2: ['晨光', '國語', '數學', '音樂', '健康', '午餐午休', '', '', ''], 3: ['晨光', '國語', '數學', '社會', '電腦', '午餐午休', '', '', ''], 4: ['晨光', '國語', '英語', '自然', '美勞', '午餐午休', '綜合', '彈性', ''], 5: ['晨光', '國語', '數學', '體育', '閱讀', '午餐午休', '', '', ''] }
+});
+let wd = new Date().getDay(); if (wd === 0 || wd === 6) wd = 1;
+TK.$('#wd').innerHTML = [1, 2, 3, 4, 5].map(d => `<option value="${d}">星期${DAYS[d]}</option>`).join(''); TK.$('#wd').value = wd;
+TK.$('#wd').onchange = e => { wd = +e.target.value; tick(); };
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+function tick() {
+  const d = new Date(), now = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, isToday = d.getDay() === wd;
+  TK.$('#clk').textContent = TK.pad(d.getHours()) + ':' + TK.pad(d.getMinutes()) + ':' + TK.pad(d.getSeconds());
+  TK.$('#dt').textContent = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 星期' + DAYS[d.getDay()];
+  const subj = S.subj[wd] || [];
+  let cd = isToday ? '今天的課都結束了 🌙' : '（查看星期' + DAYS[wd] + '）';
+  TK.$('#list').innerHTML = S.periods.map((p, i) => {
+    if (!subj[i] && /^第\d+節$/.test(p[0])) return '';
+    const a = toMin(p[1]), b = toMin(p[2]); let cls = '';
+    if (isToday) { if (now >= a && now < b) { cls = 'now'; cd = `${p[0]} ${subj[i] || ''}：還有 ${TK.fmt((b - now) * 60)} 下課`; } else if (now >= b) cls = 'past'; }
+    return `<div class="per ${cls}"><span class="tm">${p[1]}–${p[2]}</span><span style="width:110px">${TK.esc(p[0])}</span><b>${TK.esc(subj[i] || '')}</b></div>`; }).join('');
+  if (isToday && !/還有/.test(cd)) { const nx = S.periods.findIndex(p => toMin(p[1]) > now); if (nx >= 0 && (subj[nx] || '')) cd = `下一節 ${S.periods[nx][0]} ${subj[nx]}：${TK.fmt((toMin(S.periods[nx][1]) - now) * 60)} 後上課`; else if (nx >= 0) cd = `${S.periods[nx][0]}：${TK.fmt((toMin(S.periods[nx][1]) - now) * 60)} 後開始`; }
+  TK.$('#cd').textContent = cd;
+}
+TK.$('#edit').onclick = () => {
+  const dlg = TK.dialog('✏️ 課表與時間', `<div style="overflow:auto"><table class="tb ed"><tr><th>節次</th><th>開始</th><th>結束</th>${[1, 2, 3, 4, 5].map(d => '<th>' + DAYS[d] + '</th>').join('')}</tr>` +
+    S.periods.map((p, i) => `<tr><td><input data-p="${i},0" value="${TK.esc(p[0])}"></td><td><input type="time" data-p="${i},1" value="${p[1]}"></td><td><input type="time" data-p="${i},2" value="${p[2]}"></td>` +
+      [1, 2, 3, 4, 5].map(d => `<td><input data-s="${d},${i}" value="${TK.esc((S.subj[d] || [])[i] || '')}"></td>`).join('') + '</tr>').join('') +
+    `</table></div><div class="row" style="margin-top:10px"><button class="btn" id="ok">儲存</button><button class="btn w" onclick="TK.closeDialog()">取消</button></div>`);
+  TK.$('.tk-dlg', dlg).style.width = 'min(1100px,96vw)';
+  TK.$('#ok', dlg).onclick = () => {
+    TK.$$('[data-p]', dlg).forEach(i => { const [r, c] = i.dataset.p.split(',').map(Number); S.periods[r][c] = i.value; });
+    TK.$$('[data-s]', dlg).forEach(i => { const [d, r] = i.dataset.s.split(',').map(Number); (S.subj[d] = S.subj[d] || [])[r] = i.value; });
+    TK.save(); TK.closeDialog(); tick();
+  };
+};
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

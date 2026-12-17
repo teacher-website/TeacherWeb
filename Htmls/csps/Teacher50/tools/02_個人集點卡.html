@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.st{cursor:pointer;padding:12px;user-select:none}
+.st .nm{font-size:22px;font-weight:800;display:flex;justify-content:space-between}
+.dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.dot{width:24px;height:24px;border-radius:50%;border:2px dashed #F5B5C5;display:flex;align-items:center;justify-content:center;font-size:15px}
+.dot.on{border:none;background:none;font-size:22px}
+.st.full{background:#FFF3C4;border-color:#FFB74D}
+.mode-minus .st{border-color:#F7A1A1}
+</style></head><body>
+<main class="tk-main" id="main">
+  <div class="row noprint" style="margin-bottom:14px">
+    <button class="btn sm g" id="mPlus">⭐ 點一下＝加點</button>
+    <button class="btn sm w" id="mMinus">➖ 點一下＝扣點</button>
+    <span>集滿</span><input class="inp" type="number" id="goal" min="3" max="40" style="width:90px"><span>點換獎勵</span>
+    <span>圖案</span><select class="inp" id="icon"><option>⭐</option><option>🌸</option><option>🍎</option><option>💎</option><option>🐾</option><option>❤️</option></select>
+    <button class="btn sm r" id="reset">全部歸零</button>
+  </div>
+  <div class="cards" id="cards"></div>
+</main>
+<script>
+TK.init({ id: '02', roster: true, seats: true, onRoster: () => render(), help: '・點學生卡片加一點（切換成扣點模式就是扣一點）。<br>・集滿設定的點數會放彩帶，卡片變金色；按「🎁 兌換」會歸零並記一次兌換。<br>・名單來自共用班級名單（右上角 👥）。' });
+const S = TK.state({ pts: {}, red: {}, goal: 10, icon: '⭐' });
+let minus = false;
+const key = s => TK.rosterData().cur + '|' + s.no;
+function render() {
+  TK.$('#goal').value = S.goal; TK.$('#icon').value = S.icon;
+  TK.$('#main').classList.toggle('mode-minus', minus);
+  TK.$('#mPlus').className = 'btn sm ' + (minus ? 'w' : 'g'); TK.$('#mMinus').className = 'btn sm ' + (minus ? 'r' : 'w');
+  TK.$('#cards').innerHTML = TK.roster().map(s => { const p = S.pts[key(s)] || 0, full = p >= S.goal, r = S.red[key(s)] || 0;
+    let dots = ''; for (let i = 0; i < S.goal; i++) dots += `<span class="dot ${i < p ? 'on' : ''}">${i < p ? S.icon : ''}</span>`;
+    return `<div class="card st ${full ? 'full' : ''}" data-k="${key(s)}"><div class="nm"><span>${TK.esc(TK.label(s))}</span><span class="pill">${p}${r ? '・兌' + r : ''}</span></div>
+    <div class="dots">${dots}</div>${full ? '<button class="btn sm o" data-red="' + key(s) + '" style="margin-top:8px">🎁 兌換</button>' : ''}</div>`; }).join('');
+}
+TK.$('#cards').onclick = e => {
+  const r = e.target.closest('[data-red]');
+  if (r) { const k = r.dataset.red; S.pts[k] = 0; S.red[k] = (S.red[k] || 0) + 1; TK.save(); render(); TK.toast('🎁 已兌換！'); return; }
+  const c = e.target.closest('[data-k]'); if (!c) return; const k = c.dataset.k;
+  const before = S.pts[k] || 0;
+  S.pts[k] = Math.max(0, before + (minus ? -1 : 1)); TK.save(); render();
+  if (minus) TK.buzz(); else { TK.ding(); if (before < S.goal && S.pts[k] >= S.goal) TK.confetti(); }
+};
+TK.$('#mPlus').onclick = () => { minus = false; render(); };
+TK.$('#mMinus').onclick = () => { minus = true; render(); };
+TK.$('#goal').onchange = e => { S.goal = Math.min(40, Math.max(3, +e.target.value || 10)); TK.save(); render(); };
+TK.$('#icon').onchange = e => { S.icon = e.target.value; TK.save(); render(); };
+TK.$('#reset').onclick = async () => { if (await TK.confirm('所有學生點數歸零？（兌換次數保留）')) { S.pts = {}; TK.save(); render(); } };
+render(); TK.seatmap('#cards', '.st');
+</script>
+</body>
+</html>

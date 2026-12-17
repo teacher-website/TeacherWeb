@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 320px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+svg{width:100%;height:calc(100vh - 110px);background:#FFF8E1;border-radius:26px;border:6px solid #E8C99A;touch-action:none}
+.sh{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:#fff;margin:4px 0;font-size:19px}
+.sh i{width:24px;height:24px;border-radius:6px;display:block}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <svg id="sv"></svg>
+  <div class="col">
+    <div class="card"><b>怎麼用</b><div class="muted">依序點釘子拉橡皮筋，點回第一根釘子就圍成圖形。</div></div>
+    <div class="row"><select class="inp" id="sz"><option value="7">7×7</option><option value="9">9×9</option><option value="11">11×11</option></select><label><input type="checkbox" id="ms" checked> 顯示周長面積</label></div>
+    <div class="row"><button class="btn sm o" id="undo">↶ 退一步</button><button class="btn sm w" id="clr">全部清除</button></div>
+    <div class="card"><b>圖形</b><div id="list" class="muted">還沒有圖形</div></div>
+    <div class="muted">相鄰兩根釘子的距離＝ 1 單位。斜邊長度以近似值表示。</div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '38', help: '・點釘子連線，回到第一根釘子就完成一個圖形，會自動換下一個顏色。<br>・右側列出每個圖形的邊數、周長和面積（格子面積，可以驗證「數格子」的答案）。<br>・適合教三角形、四邊形、面積、周長與對稱。' });
+const COL = ['#FF8FAB', '#4AA3DF', '#5CC596', '#FFB74D', '#8E6BD8', '#F06A6A'];
+const S = TK.state({ sz: 9, ms: true });
+let shapes = [], cur = [];
+const NAMES = { 3: '三角形', 4: '四邊形', 5: '五邊形', 6: '六邊形' };
+function area(p) { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
+function per(p) { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += Math.hypot(a[0] - b[0], a[1] - b[1]); } return s; }
+const fmt = v => Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : '約 ' + v.toFixed(2);
+function draw() {
+  TK.$('#sz').value = S.sz; TK.$('#ms').checked = S.ms;
+  const n = S.sz, G = 100, sv = TK.$('#sv'); sv.setAttribute('viewBox', `0 0 ${(n + 1) * G} ${(n + 1) * G}`);
+  const P = p => [(p[0] + 1) * G, (p[1] + 1) * G]; let h = '';
+  shapes.forEach((s, k) => { h += `<polygon points="${s.map(p => P(p).join(',')).join(' ')}" fill="${COL[k % 6]}33" stroke="${COL[k % 6]}" stroke-width="10" stroke-linejoin="round"/>`; });
+  if (cur.length) h += `<polyline points="${cur.map(p => P(p).join(',')).join(' ')}" fill="none" stroke="${COL[shapes.length % 6]}" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`;
+  for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) { const [X, Y] = P([x, y]), first = cur.length && cur[0][0] === x && cur[0][1] === y;
+    h += `<g data-p="${x},${y}" style="cursor:pointer"><circle cx="${X}" cy="${Y}" r="40" fill="transparent"/><circle cx="${X}" cy="${Y}" r="${first ? 18 : 11}" fill="${first ? '#FFB74D' : '#8D6E63'}"/></g>`; }
+  sv.innerHTML = h;
+  TK.$('#list').innerHTML = shapes.length ? shapes.map((s, k) => `<div class="sh"><i style="background:${COL[k % 6]}"></i><span>${NAMES[s.length] || s.length + '邊形'}${S.ms ? `：周長 ${fmt(per(s))}，面積 ${fmt(area(s))}` : ''}</span></div>`).join('') : '還沒有圖形';
+}
+TK.$('#sv').addEventListener('click', e => { const g = e.target.closest('[data-p]'); if (!g) return; const p = g.dataset.p.split(',').map(Number);
+  if (cur.length >= 3 && p[0] === cur[0][0] && p[1] === cur[0][1]) { shapes.push(cur); cur = []; TK.ding(); }
+  else if (!cur.some(q => q[0] === p[0] && q[1] === p[1])) { cur.push(p); TK.tick(); }
+  draw(); });
+TK.$('#undo').onclick = () => { if (cur.length) cur.pop(); else if (shapes.length) cur = shapes.pop(); draw(); };
+TK.$('#clr').onclick = () => { shapes = []; cur = []; draw(); };
+TK.$('#sz').onchange = e => { S.sz = +e.target.value; shapes = []; cur = []; TK.save(); draw(); };
+TK.$('#ms').onchange = e => { S.ms = e.target.checked; TK.save(); draw(); };
+window.geoApi = { shapes: () => shapes.map(s => ({ n: s.length, area: area(s), per: per(s) })) };
+draw();
+</script>
+</body>
+</html>

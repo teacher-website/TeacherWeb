@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.ev{text-align:center;position:relative}
+.ev .e{font-size:60px}.ev .nm{font-size:28px;font-weight:800}
+.ev .d{font-size:clamp(60px,7vw,100px);font-weight:900;color:#D84F6B;line-height:1.1}
+.ev.past{opacity:.45}
+.ev .x{position:absolute;top:6px;right:12px;cursor:pointer}
+</style></head><body>
+<main class="tk-main">
+  <div class="row noprint" style="margin-bottom:12px"><input class="inp" id="e" style="width:80px" value="🎒"><input class="inp" id="nm" placeholder="活動名稱（例：校外教學）"><input class="inp" type="date" id="dt"><button class="btn g" id="add">＋加入倒數</button></div>
+  <div class="evs" id="evs"></div>
+</main>
+<script>
+TK.init({ id: '19', help: '・輸入活動名稱與日期加入倒數，自動依日期排序。<br>・當天顯示「就是今天！」，過了的活動變淡。<br>・點右上角 ✖ 刪除。' });
+const y = new Date().getFullYear();
+const S = TK.state({ list: [{ e: '🏃', nm: '運動會', dt: y + '-12-20' }, { e: '📝', nm: '期末考', dt: (y + 1) + '-01-15' }, { e: '🧧', nm: '寒假開始', dt: (y + 1) + '-01-21' }] });
+const days = dt => Math.round((new Date(dt + 'T00:00') - new Date(TK.today() + 'T00:00')) / 864e5);
+function render() {
+  const L = S.list.map((v, i) => ({ ...v, i, n: days(v.dt) })).sort((a, b) => (a.n < 0) - (b.n < 0) || Math.abs(a.n) - Math.abs(b.n));
+  TK.$('#evs').innerHTML = L.map(v => `<div class="card ev ${v.n < 0 ? 'past' : ''}"><span class="x" data-x="${v.i}">✖</span><div class="e">${TK.esc(v.e)}</div><div class="nm">${TK.esc(v.nm)}</div>
+    <div class="d">${v.n > 0 ? v.n + '<small style="font-size:30px"> 天</small>' : v.n === 0 ? '就是今天！' : '已過 ' + (-v.n) + ' 天'}</div><div class="muted">${v.dt}</div></div>`).join('') || '<p class="muted">還沒有活動</p>';
+}
+TK.$('#add').onclick = () => { const nm = TK.$('#nm').value.trim(), dt = TK.$('#dt').value; if (!nm || !dt) return TK.toast('請輸入名稱與日期'); S.list.push({ e: TK.$('#e').value || '📅', nm, dt }); TK.save(); TK.$('#nm').value = ''; render(); };
+TK.$('#evs').onclick = e => { const x = e.target.closest('[data-x]'); if (x) { S.list.splice(+x.dataset.x, 1); TK.save(); render(); } };
+render(); setInterval(render, 60000);
+</script>
+</body>
+</html>

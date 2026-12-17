@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 300px;gap:16px;height:100%}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:30px;transition:background .3s}
+.face{font-size:clamp(100px,18vw,240px);line-height:1}
+.meter{width:90%;height:56px;border-radius:30px;background:#fff;border:4px solid var(--line);position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#7ED9B0,#FFE08A,#F06A6A);border-radius:30px}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:6px;background:#5D4037}
+.msg{font-size:clamp(30px,4vw,56px);font-weight:900}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="stage card" id="stage">
+    <div class="face" id="face">🤫</div>
+    <div class="msg" id="msg">按「開始偵測」</div>
+    <div class="meter"><i id="lvl" style="width:0"></i><b id="th"></b></div>
+    <div class="muted" id="info"></div>
+  </div>
+  <div class="card col">
+    <button class="btn g big" id="start">🎤 開始偵測</button>
+    <button class="btn w" id="demo">🧪 示範模式（沒有麥克風）</button>
+    <label>門檻（越小越嚴格）：<b id="thv"></b><input type="range" id="thr" min="10" max="90" style="width:100%"></label>
+    <label>靈敏度：<b id="sev"></b><input type="range" id="sens" min="1" max="10" style="width:100%"></label>
+    <label><input type="checkbox" id="snd"> 超過時發出提示音</label>
+    <div class="card" style="background:var(--lemon2)">太吵次數：<b id="over" style="font-size:34px">0</b><br>安靜累計：<b id="quiet">0:00</b>
+      <button class="btn sm w" id="rst" style="margin-top:6px">重設次數</button></div>
+    <div id="demoBox" class="hide"><label>模擬音量<input type="range" id="fake" min="0" max="100" value="20" style="width:100%"></label></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '03', help: '・按「開始偵測」，瀏覽器會詢問麥克風權限，請按允許。<br>・音量超過門檻（黑線）1 秒以上，畫面變紅並計一次「太吵」。<br>・安靜累計：音量在門檻以下的總時間，可以拿來當全班獎勵。<br>・沒有麥克風時可用示範模式拖曳模擬音量。' });
+const S = TK.state({ thr: 55, sens: 5, snd: false });
+let analyser, data, level = 0, demo = false, overT = 0, over = 0, quiet = 0, last = performance.now(), running = false, flagged = false;
+TK.$('#thr').value = S.thr; TK.$('#sens').value = S.sens; TK.$('#snd').checked = S.snd;
+const upd = () => { TK.$('#thv').textContent = S.thr; TK.$('#sev').textContent = S.sens; TK.$('#th').style.left = S.thr + '%'; };
+upd();
+TK.$('#thr').oninput = e => { S.thr = +e.target.value; TK.save(); upd(); };
+TK.$('#sens').oninput = e => { S.sens = +e.target.value; TK.save(); upd(); };
+TK.$('#snd').onchange = e => { S.snd = e.target.checked; TK.save(); };
+TK.$('#rst').onclick = () => { over = 0; quiet = 0; };
+TK.$('#start').onclick = async () => {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ac.createAnalyser(); analyser.fftSize = 1024; data = new Uint8Array(analyser.fftSize);
+    ac.createMediaStreamSource(st).connect(analyser); demo = false; TK.$('#demoBox').classList.add('hide'); go();
+  } catch (e) { TK.toast('無法使用麥克風，改用示範模式'); startDemo(); }
+};
+const startDemo = () => { demo = true; TK.$('#demoBox').classList.remove('hide'); go(); };
+TK.$('#demo').onclick = startDemo;
+function go() { if (running) return; running = true; TK.$('#start').textContent = '🎤 偵測中…'; requestAnimationFrame(loop); }
+function loop(now) {
+  const dt = (now - last) / 1000; last = now;
+  let v;
+  if (demo) v = +TK.$('#fake').value;
+  else { analyser.getByteTimeDomainData(data); let s = 0; for (const x of data) { const d = (x - 128) / 128; s += d * d; } v = Math.min(100, Math.sqrt(s / data.length) * 100 * S.sens * 1.6); }
+  level = level * .8 + v * .2;
+  TK.$('#lvl').style.width = level + '%';
+  const st = TK.$('#stage'), loud = level > S.thr, near = level > S.thr * .75;
+  if (loud) { overT += dt; if (overT > 1 && !flagged) { flagged = true; over++; if (S.snd) TK.buzz(); } } else { overT = 0; flagged = false; quiet += dt; }
+  TK.$('#face').textContent = loud ? '😣' : near ? '😐' : '😊';
+  TK.$('#msg').textContent = loud ? '太大聲囉！請小聲' : near ? '有一點吵，注意音量' : '音量剛剛好 👍';
+  st.style.background = loud ? '#FFD6D6' : near ? '#FFF3C4' : '#DFF7EC';
+  TK.$('#over').textContent = over; TK.$('#quiet').textContent = TK.fmt(quiet);
+  TK.$('#info').textContent = '目前音量 ' + Math.round(level);
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:380px 1fr;gap:16px}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}}
+.pick{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
+.pick span{border:3px solid var(--line);border-radius:30px;padding:2px 10px;background:#fff;cursor:pointer;font-size:17px}
+.pick span.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.pc{aspect-ratio:1.6;border-radius:22px;padding:16px 20px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;border:5px solid #fff;box-shadow:var(--shadow);break-inside:avoid}
+.pc .ic{position:absolute;right:12px;top:6px;font-size:64px;opacity:.9}
+.pc .t{font-size:20px;font-weight:800;opacity:.8}
+.pc .nm{font-size:34px;font-weight:900}
+.pc .ph{font-size:24px;font-weight:800;line-height:1.4}
+.pc .ft{font-size:15px;display:flex;justify-content:space-between}
+.pc:before{content:'';position:absolute;left:-40px;bottom:-40px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.45)}
+@media print{.wrap{display:block}.side{display:none}.cards{gap:6mm}.pc{box-shadow:none;border:2px solid #ddd;-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:A4;margin:10mm}}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card col side noprint">
+    <b>1. 選學生</b><div class="row"><button class="btn sm w" id="all">全選</button><button class="btn sm w" id="none">全不選</button></div><div class="pick" id="pick"></div>
+    <b>2. 讚美語</b><select class="inp" id="ph"></select><input class="inp" id="custom" placeholder="或自己寫一句（每人一樣）">
+    <label><input type="checkbox" id="rnd"> 每人隨機不同的讚美語</label>
+    <b>3. 樣式</b><div class="row"><select class="inp" id="theme"></select><input class="inp" id="tname" placeholder="老師署名" style="width:150px"></div>
+    <button class="btn g" onclick="print()">🖨 列印（A4 一頁 8 張）</button>
+  </div>
+  <div class="cards" id="cards"></div>
+</div>
+</main>
+<script>
+TK.init({ id: '48', roster: true, onRoster: () => { sel = []; render(); }, help: '・選學生、選讚美語與樣式，右邊即時預覽。<br>・按「列印」用 A4 紙印出（一頁 8 張），剪下來發給學生。<br>・列印時請在列印設定勾選「背景圖形」才會印出顏色。' });
+const PH = ['你上課很專心，認真的樣子最棒！', '謝謝你主動幫助同學，你是大家的好夥伴！', '你的作業工整又仔細，老師看了好開心！', '你勇敢舉手發言，說得非常好！', '你這次進步好多，努力被看見了！', '你的點子很有創意，讓大家眼睛一亮！', '你遵守秩序、守時守規，是全班的好榜樣！', '你遇到困難不放棄，堅持到底真了不起！'];
+const TH = [['🌸 櫻花粉', '#FFD6E0', '#C2185B', '🌸'], ['⭐ 星星黃', '#FFF3C4', '#B26A00', '⭐'], ['🍀 幸運綠', '#DFF7EC', '#2E7D5B', '🍀'], ['🐳 海洋藍', '#E3F2FD', '#1F5E8C', '🐳'], ['🦄 夢幻紫', '#F1E9FF', '#6A3FB5', '🦄']];
+const S = TK.state({ ph: 0, custom: '', rnd: false, theme: 0, tname: '老師' });
+let sel = [];
+TK.$('#ph').innerHTML = PH.map((p, i) => `<option value="${i}">${p}</option>`).join('');
+TK.$('#theme').innerHTML = TH.map((t, i) => `<option value="${i}">${t[0]}</option>`).join('');
+['ph', 'custom', 'theme', 'tname'].forEach(k => { TK.$('#' + k).value = S[k]; TK.$('#' + k).oninput = e => { S[k] = e.target.value; TK.save(); render(); }; });
+TK.$('#rnd').checked = S.rnd; TK.$('#rnd').onchange = e => { S.rnd = e.target.checked; TK.save(); render(); };
+function render() {
+  const r = TK.roster(); TK.$('#pick').innerHTML = r.map(s => `<span data-n="${s.no}" class="${sel.includes(s.no) ? 'on' : ''}">${TK.esc(TK.label(s))}</span>`).join('');
+  const t = TH[+S.theme], d = new Date(), ds = (d.getFullYear() - 1911) + '.' + (d.getMonth() + 1) + '.' + d.getDate();
+  const list = r.filter(s => sel.includes(s.no));
+  TK.$('#cards').innerHTML = list.length ? list.map((s, i) => { const p = S.custom.trim() || (S.rnd ? PH[(i * 3 + s.no) % PH.length] : PH[+S.ph]);
+    return `<div class="pc" style="background:${t[1]};color:${t[2]}"><span class="ic">${t[3]}</span><div><div class="t">💌 讚美卡</div><div class="nm">${TK.esc(s.name)}</div></div><div class="ph">${TK.esc(p)}</div><div class="ft"><span>${TK.esc(S.tname)}</span><span>${ds}</span></div></div>`; }).join('') : '<p class="muted">← 先選擇學生</p>';
+}
+TK.$('#pick').onclick = e => { const c = e.target.closest('[data-n]'); if (!c) return; const n = +c.dataset.n; sel = sel.includes(n) ? sel.filter(x => x !== n) : [...sel, n]; render(); };
+TK.$('#all').onclick = () => { sel = TK.roster().map(s => s.no); render(); };
+TK.$('#none').onclick = () => { sel = []; render(); };
+sel = TK.roster().slice(0, 4).map(s => s.no); render();
+</script>
+</body>
+</html>

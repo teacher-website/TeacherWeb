@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 340px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.seat{background:#fff;border:3px solid var(--line);border-radius:18px;text-align:center;padding:8px;cursor:pointer;font-size:19px;font-weight:700}
+.seat .m{font-size:40px;line-height:1.2;display:block;min-height:48px}
+.moods{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mood{font-size:22px;text-align:center;border-radius:22px;padding:12px;cursor:pointer;border:3px solid #fff}
+.mood .e{font-size:64px;display:block}
+.bar{display:flex;align-items:center;gap:8px;margin:4px 0}
+.bar i{height:22px;border-radius:12px;display:block}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div>
+    <div class="row" style="margin-bottom:10px"><b style="font-size:24px">📅 <input type="date" class="inp" id="date"></b><span class="muted">學生點自己的座號，再選心情</span></div>
+    <div class="seats" id="seats"></div>
+  </div>
+  <div class="col">
+    <div class="card"><b>全班心情</b><div id="sum"></div></div>
+    <div class="card" style="background:#FFF0F5"><b>💗 今天需要關心</b><div id="care" class="muted"></div></div>
+    <div class="row"><button class="btn sm b" id="csv">⬇️ 匯出 CSV</button><button class="btn sm w" id="clr">清除這一天</button></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '10', roster: true, seats: true, onRoster: () => render(), help: '・學生輪流點自己的座號，選今天的心情（可在晨光時間做）。<br>・右側統計全班心情，難過、生氣、疲累的同學列在「需要關心」。<br>・每天的紀錄分開保存，可以切換日期查看、匯出 CSV。' });
+const MOODS = [['😄', '開心', '#FFE08A'], ['😌', '平靜', '#DFF7EC'], ['🤩', '興奮', '#FFD6E0'], ['😴', '疲累', '#E3F2FD'], ['😢', '難過', '#D6E4FF'], ['😠', '生氣', '#FFD6D6']];
+const CARE = new Set([3, 4, 5]);
+const S = TK.state({ rec: {} });
+let date = TK.today(); TK.$('#date').value = date;
+TK.$('#date').onchange = e => { date = e.target.value || TK.today(); render(); };
+const day = () => (S.rec[date] = S.rec[date] || {});
+const k = s => TK.rosterData().cur + '|' + s.no;
+function render() {
+  const d = S.rec[date] || {}, r = TK.roster();
+  TK.$('#seats').innerHTML = r.map(s => { const m = d[k(s)]; return `<div class="seat" data-k="${k(s)}" data-n="${TK.esc(TK.label(s))}" style="${m != null ? 'background:' + MOODS[m][2] : ''}"><span class="m">${m != null ? MOODS[m][0] : '❔'}</span>${TK.esc(TK.label(s))}</div>`; }).join('');
+  const cnt = MOODS.map(() => 0); Object.values(d).forEach(m => cnt[m]++); const tot = Object.keys(d).length;
+  TK.$('#sum').innerHTML = `<div class="muted">已簽到 ${tot} / ${r.length}</div>` + MOODS.map((m, i) => `<div class="bar"><span style="font-size:30px">${m[0]}</span><i style="width:${tot ? cnt[i] / tot * 180 : 0}px;background:${m[2]};border:2px solid #ddd"></i><b>${cnt[i]}</b></div>`).join('');
+  const care = r.filter(s => CARE.has(d[k(s)])).map(s => MOODS[d[k(s)]][0] + ' ' + TK.label(s));
+  TK.$('#care').innerHTML = care.length ? care.map(TK.esc).join('<br>') : '目前沒有 🌈';
+}
+TK.$('#seats').onclick = e => {
+  const c = e.target.closest('[data-k]'); if (!c) return;
+  const dlg = TK.dialog(c.dataset.n + '，今天的心情是？', `<div class="moods">${MOODS.map((m, i) => `<div class="mood" data-m="${i}" style="background:${m[2]}"><span class="e">${m[0]}</span>${m[1]}</div>`).join('')}</div>`);
+  TK.$('.moods', dlg).onclick = ev => { const m = ev.target.closest('[data-m]'); if (!m) return; day()[c.dataset.k] = +m.dataset.m; TK.save(); TK.closeDialog(); TK.ding(); render(); };
+};
+TK.$('#csv').onclick = () => { const r = TK.roster(); const dates = Object.keys(S.rec).sort();
+  TK.csv('心情簽到_' + TK.today() + '.csv', [['座號', '姓名', ...dates], ...r.map(s => [s.no, s.name, ...dates.map(d => { const m = S.rec[d][k(s)]; return m != null ? MOODS[m][1] : ''; })])]); };
+TK.$('#clr').onclick = async () => { if (await TK.confirm('清除 ' + date + ' 的心情紀錄？')) { delete S.rec[date]; TK.save(); render(); } };
+render(); TK.seatmap('#seats', '.seat');
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px;height:100%;justify-content:center}
+.fc{width:min(90vw,1100px);height:min(55vh,520px);background:#fff;border:6px solid var(--line);border-radius:40px;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;padding:20px}
+.fc .fr{font-size:clamp(60px,12vw,200px);font-weight:900;line-height:1.15;color:#5D4037}
+.fc .bk{font-size:clamp(30px,4vw,64px);color:#D84F6B;font-weight:800;min-height:1.3em}
+.prog{font-size:22px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="prog muted" id="prog"></div>
+  <div class="fc" id="fc"><div class="fr" id="fr"></div><div class="bk" id="bk"></div></div>
+  <div class="row"><button class="btn big w" id="prev">◀</button><button class="btn big g" id="auto">▶ 自動播放</button><button class="btn big w" id="next">▶</button></div>
+  <div class="row"><span>每張</span><select class="inp" id="sec"><option>1</option><option>2</option><option>3</option><option>5</option><option>8</option></select><span>秒</span>
+    <label><input type="checkbox" id="back"> 自動顯示背面</label><button class="btn sm o" id="shuf">🔀 洗牌</button><button class="btn sm p" id="edit">✏️ 編輯字卡</button></div>
+</div>
+</main>
+<script>
+TK.init({ id: '25', help: '・一行一張卡；要背面（答案、注音、翻譯）就用「|」分開，例：太陽|ㄊㄞˋ ㄧㄤˊ。<br>・點卡片翻看背面；左右方向鍵換卡。<br>・自動播放可設定每張秒數，適合快速認讀。' });
+const S = TK.state({ cards: ['7×8|56', '6×9|54', '8×7|56', '9×4|36', '3×7|21', '6×6|36', '8×8|64', '4×7|28'], sec: '3', back: false });
+let i = 0, flip = false, timer = null;
+function draw() {
+  const c = (S.cards[i] || '').split('|'); TK.$('#fr').textContent = c[0]; TK.$('#bk').textContent = flip && c[1] ? c[1] : (c[1] ? '（點一下看答案）' : '');
+  TK.$('#bk').style.opacity = flip ? 1 : .35; TK.$('#prog').textContent = (i + 1) + ' / ' + S.cards.length;
+  TK.$('#sec').value = S.sec; TK.$('#back').checked = S.back; TK.$('#auto').textContent = timer ? '⏸ 暫停' : '▶ 自動播放';
+}
+const go = d => { i = (i + d + S.cards.length) % S.cards.length; flip = false; draw(); TK.$('#fr').classList.remove('pop'); void TK.$('#fr').offsetWidth; TK.$('#fr').classList.add('pop'); };
+TK.$('#fc').onclick = () => { flip = !flip; draw(); };
+TK.$('#next').onclick = () => go(1); TK.$('#prev').onclick = () => go(-1);
+TK.$('#auto').onclick = () => { if (timer) { clearInterval(timer); timer = null; draw(); return; }
+  let half = false; timer = setInterval(() => { if (S.back && !half && (S.cards[i] || '').includes('|')) { flip = true; half = true; draw(); return; } half = false; go(1); TK.tick(); }, (+S.sec * 1000) / (S.back ? 2 : 1)); draw(); };
+TK.$('#sec').onchange = e => { S.sec = e.target.value; TK.save(); if (timer) { TK.$('#auto').click(); TK.$('#auto').click(); } };
+TK.$('#back').onchange = e => { S.back = e.target.checked; TK.save(); };
+TK.$('#shuf').onclick = () => { S.cards = TK.shuffle(S.cards); TK.save(); i = 0; flip = false; draw(); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一張，正面|背面', S.cards.join('\n'), true); if (v != null && TK.lines(v).length) { S.cards = TK.lines(v); TK.save(); i = 0; draw(); } };
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.code === 'Space') { e.preventDefault(); flip = !flip; draw(); } });
+draw();
+</script>
+</body>
+</html>

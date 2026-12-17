@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100%;border-radius:30px;transition:background .5s}
+.ph{font-size:clamp(34px,5vw,64px);font-weight:900}
+.tomatoes{font-size:44px;min-height:60px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap" id="wrap">
+  <div class="ph" id="ph">🍅 專注時間</div>
+  <div class="huge" id="time">25:00</div>
+  <div class="row"><button class="btn big g" id="go">▶ 開始</button><button class="btn big w" id="skip">⏭ 下一段</button><button class="btn big w" id="rs">↺ 重來</button></div>
+  <div class="row card">
+    <span>專注</span><input class="inp" type="number" id="w" style="width:90px" min="1" max="90"><span>分</span>
+    <span>休息</span><input class="inp" type="number" id="b" style="width:90px" min="1" max="30"><span>分</span>
+    <span>今日完成</span><b id="n" style="font-size:30px">0</b><span>輪</span><button class="btn sm w" id="clr">歸零</button>
+  </div>
+  <div class="tomatoes" id="tom"></div>
+</div>
+</main>
+<script>
+TK.init({ id: '05', help: '・專注時間結束會響鈴並自動進入休息；休息結束再進入下一輪專注。<br>・每完成一輪專注，下方多一顆番茄。<br>・時間長度可依年級調整（低年級建議 10～15 分）。' });
+const S = TK.state({ w: 25, b: 5, n: 0, day: '' });
+if (S.day !== TK.today()) { S.day = TK.today(); S.n = 0; TK.save(); }
+let work = true, left = S.w * 60, run = false, t0, base;
+TK.$('#w').value = S.w; TK.$('#b').value = S.b;
+function draw() {
+  TK.$('#time').textContent = TK.fmt(Math.ceil(left));
+  TK.$('#ph').textContent = work ? '🍅 專注時間' : '☕ 休息一下';
+  TK.$('#wrap').style.background = work ? '#FFE8EC' : '#DFF7EC';
+  TK.$('#go').textContent = run ? '⏸ 暫停' : '▶ 開始';
+  TK.$('#n').textContent = S.n; TK.$('#tom').textContent = '🍅'.repeat(Math.min(S.n, 16));
+}
+function loop() { if (!run) return; left = base - (performance.now() - t0) / 1000; if (left <= 0) { next(true); return; } draw(); requestAnimationFrame(loop); }
+function next(auto) { if (work && auto) { S.n++; TK.save(); TK.confetti(60); } work = !work; left = (work ? S.w : S.b) * 60; TK.alarm(); if (run) { t0 = performance.now(); base = left; requestAnimationFrame(loop); } draw(); }
+TK.$('#go').onclick = () => { run = !run; if (run) { t0 = performance.now(); base = left; loop(); } draw(); };
+TK.$('#skip').onclick = () => next(false);
+TK.$('#rs').onclick = () => { run = false; work = true; left = S.w * 60; draw(); };
+TK.$('#w').onchange = e => { S.w = Math.max(1, +e.target.value || 25); TK.save(); if (!run && work) left = S.w * 60; draw(); };
+TK.$('#b').onchange = e => { S.b = Math.max(1, +e.target.value || 5); TK.save(); if (!run && !work) left = S.b * 60; draw(); };
+TK.$('#clr').onclick = () => { S.n = 0; TK.save(); draw(); };
+draw();
+</script>
+</body>
+</html>

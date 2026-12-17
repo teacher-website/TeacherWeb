@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.g{text-align:center;position:relative}
+.g .nm{font-size:28px;font-weight:800;cursor:pointer}
+.g .sc{font-size:clamp(56px,8vw,110px);font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.g .crown{position:absolute;top:4px;right:12px;font-size:40px}
+.g .row{justify-content:center}
+.g .btn{min-width:70px}
+.g .mem{margin-top:10px;padding-top:8px;border-top:2px dashed rgba(0,0,0,.12);display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.g .mem span{background:rgba(255,255,255,.85);border-radius:30px;padding:1px 10px;font-size:clamp(15px,1.25vw,20px);font-weight:700}
+.g .mem .none{background:none;color:var(--ink2);font-weight:400}
+.unas{margin-top:12px}
+</style></head><body>
+<main class="tk-main">
+  <div class="row noprint" style="margin-bottom:14px">
+    <span>組數</span><button class="btn sm w" id="dec">－</button><b id="cnt" style="font-size:26px"></b><button class="btn sm w" id="inc">＋</button>
+    <button class="btn sm p" id="grp">🧩 分組名單</button>
+    <button class="btn sm w" id="mem">顯示組員：開</button>
+    <button class="btn sm b" id="sort">排名排序：關</button>
+    <button class="btn sm o" id="undo">↶ 復原</button>
+    <button class="btn sm r" id="reset">全部歸零</button>
+    <span class="muted">點組名可改名</span>
+  </div>
+  <div class="groups" id="gs"></div>
+  <div class="unas muted" id="unas"></div>
+</main>
+<script>
+TK.init({ id: '01', roster: true, onRoster: () => render(), help: '・每組有 ＋1、＋5、－1 按鈕，按了會有音效。<br>・<b>🧩 分組名單</b>：把班上學生分到各組（依座號、S 型、隨機、依座位圖自動分，或點學生再點組別手動調整），組員會顯示在每組分數下方。分組存在班級名單裡，小組角色分配、小組互評也會用同一份。<br>・在<b>小組角色分配</b>按「分配角色」後，組員名字前面會出現角色圖示（👑 組長、✍️ 記錄員…，滑鼠停在名字上看全名）。<br>・點組名可改名；上方可增減組數（最多 12 組）。<br>・「排名排序」開啟後，分數高的組排前面；第一名有皇冠。<br>・分數依上課班級分開保存。' });
+const COLORS = ['#FFD6E0','#E3F2FD','#DFF7EC','#FFF3C4','#F1E9FF','#FFE0CC','#D9F7F2','#FCE4EC','#E8F5E9','#FFF8E1','#EDE7F6','#E0F7FA'];
+const S = TK.state({ groups: [1,2,3,4,5,6].map(i => ({ name: '第' + i + '組', score: 0 })), sorted: false, showM: true });
+let hist = [];
+// 有班級分組時：組數、組名跟著分組走（分數仍存在本工具）
+function sync() {
+  const G = TK.groupData(); if (!G) return null;
+  while (S.groups.length < G.n) S.groups.push({ name: '', score: 0 });
+  if (S.groups.length > G.n) S.groups.length = G.n;
+  S.groups.forEach((g, i) => g.name = G.names[i] || '第' + (i + 1) + '組'); return G;
+}
+function render() {
+  const G = sync(), M = TK.groupMembers();
+  TK.$('#cnt').textContent = S.groups.length;
+  TK.$('#sort').textContent = '排名排序：' + (S.sorted ? '開' : '關');
+  TK.$('#mem').textContent = '顯示組員：' + (S.showM ? '開' : '關'); TK.$('#mem').style.display = G ? '' : 'none';
+  TK.$('#grp').textContent = G ? '🧩 分組名單' : '🧩 帶入名單分組';
+  const max = Math.max(...S.groups.map(g => g.score));
+  let idx = S.groups.map((g, i) => i);
+  if (S.sorted) idx.sort((a, b) => S.groups[b].score - S.groups[a].score);
+  TK.$('#gs').innerHTML = idx.map(i => { const g = S.groups[i], mem = M && M[i] ? M[i].members : null;
+    return `<div class="card g" style="background:${COLORS[i % 12]}">${max > 0 && g.score === max ? '<div class="crown">👑</div>' : ''}
+      <div class="nm" data-n="${i}">${TK.esc(g.name)}${mem ? ` <small class="muted" style="font-size:16px">${mem.length} 人</small>` : ''}</div><div class="sc" id="sc${i}">${g.score}</div>
+      <div class="row"><button class="btn g" data-i="${i}" data-v="1">＋1</button><button class="btn o" data-i="${i}" data-v="5">＋5</button><button class="btn w" data-i="${i}" data-v="-1">－1</button></div>
+      ${mem && S.showM ? `<div class="mem">${mem.length ? mem.map(s => { const ro = (G.roles || {})[s.no]; return `<span title="${ro ? TK.esc(ro) : ''}">${ro ? TK.esc(ro.split(/\s+/)[0]) + ' ' : ''}${TK.esc(TK.label(s))}</span>`; }).join('') : '<span class="none">（還沒有組員）</span>'}</div>` : ''}</div>`; }).join('');
+  TK.$('#unas').textContent = M && M.unassigned.length ? '還沒分組：' + M.unassigned.map(TK.label).join('、') : '';
+}
+TK.$('#gs').onclick = async e => {
+  const b = e.target.closest('[data-v]');
+  if (b) { const i = +b.dataset.i, v = +b.dataset.v; hist.push(JSON.stringify(S.groups)); S.groups[i].score += v; TK.save(); render();
+    TK.$('#sc' + i).classList.add('bounce'); v > 0 ? TK.ding() : TK.buzz(); return; }
+  const n = e.target.closest('[data-n]');
+  if (n) { const i = +n.dataset.n, v = await TK.ask('組名', S.groups[i].name); if (!v) return;
+    const G = TK.groupData(); if (G) { G.names[i] = v; TK.saveGroups(G); } else S.groups[i].name = v; TK.save(); render(); }
+};
+TK.$('#inc').onclick = () => { const G = TK.groupData(); if (S.groups.length >= 12) return;
+  if (G) { G.n++; TK.saveGroups(G); } else S.groups.push({ name: '第' + (S.groups.length + 1) + '組', score: 0 }); TK.save(); render(); };
+TK.$('#dec').onclick = async () => { const G = TK.groupData(); if (S.groups.length <= 2) return;
+  if (G) { const k = G.n - 1, cnt = Object.values(G.of).filter(v => v === k).length;
+    if (cnt && !(await TK.confirm(`「${TK.esc(G.names[k])}」有 ${cnt} 位組員，減少組數後他們會變成「還沒分組」，確定嗎？`))) return;
+    Object.keys(G.of).forEach(no => { if (G.of[no] >= k) delete G.of[no]; }); G.n = k; TK.saveGroups(G); }
+  else S.groups.pop(); TK.save(); render(); };
+TK.$('#grp').onclick = () => { if (!TK.groupData()) TK.saveGroups({ n: S.groups.length, names: S.groups.map(g => g.name).concat(TK.defaultGroupNames(12)).slice(0, 12).map((x, i) => i < S.groups.length ? x : '第' + (i + 1) + '組'), of: TK.autoGroups(S.groups.length, 'seq') });
+  TK.editGroups(() => { TK.save(); render(); }); };
+TK.$('#mem').onclick = () => { S.showM = !S.showM; TK.save(); render(); };
+TK.$('#sort').onclick = () => { S.sorted = !S.sorted; TK.save(); render(); };
+TK.$('#undo').onclick = () => { if (hist.length) { S.groups = JSON.parse(hist.pop()); TK.save(); render(); } else TK.toast('沒有可以復原的動作'); };
+TK.$('#reset').onclick = async () => { if (await TK.confirm('全部分數歸零？')) { hist.push(JSON.stringify(S.groups)); S.groups.forEach(g => g.score = 0); TK.save(); render(); } };
+render();
+</script>
+</body>
+</html>

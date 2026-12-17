@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.tk-main{padding:0}
+.bd{position:relative;width:100%;height:100%;overflow:hidden}
+svg.vn{position:absolute;inset:0;width:100%;height:100%}
+.lab{position:absolute;font-size:clamp(26px,2.6vw,40px);font-weight:900;cursor:pointer;transform:translateX(-50%)}
+.cd{position:absolute;padding:8px 18px;border-radius:18px;background:#fff;border:4px solid var(--line);font-size:clamp(20px,2vw,30px);font-weight:800;cursor:grab;touch-action:none;user-select:none;box-shadow:var(--shadow);white-space:nowrap}
+.cd.drag{cursor:grabbing;z-index:9;transform:scale(1.07)}
+.cd.ok{border-color:#5CC596;background:#DFF7EC}.cd.bad{border-color:#F06A6A;background:#FFE3E3}
+.tools{position:absolute;left:12px;top:10px;z-index:10}
+</style></head><body>
+<main class="tk-main">
+<div class="bd" id="bd">
+  <svg class="vn" id="vn"></svg>
+  <div class="lab" id="la" data-l="0"></div><div class="lab" id="lb" data-l="1"></div>
+  <div class="tools row"><button class="btn sm g" id="chk">✔ 檢查</button><button class="btn sm o" id="rs">↺ 重來</button><button class="btn sm p" id="edit">✏️ 編輯卡片</button></div>
+</div>
+</main>
+<script>
+TK.init({ id: '40', help: '・把下方的卡片拖進圓圈：只屬於左邊、只屬於右邊、兩個都是（中間重疊處）或都不是（圈外）。<br>・點圓圈標題可以改名。<br>・編輯卡片：一行一張，用「|」加答案 A（左）、B（右）、AB（兩者）、N（都不是）；不寫答案就只能自由分類、不能檢查。' });
+const S = TK.state({ la: '會飛', lb: '會游泳', cards: ['老鷹|A', '麻雀|A', '金魚|B', '海豚|B', '鴨子|AB', '企鵝|B', '天鵝|AB', '小狗|N', '蝴蝶|A', '烏龜|B'] });
+let pos = [];
+const geo = () => { const b = TK.$('#bd').getBoundingClientRect(), W = b.width, H = b.height, r = Math.min(W * .26, H * .33); return { W, H, r, ca: [W / 2 - r * .62, H * .41], cb: [W / 2 + r * .62, H * .41] }; };
+function layout() { const g = geo(); pos = S.cards.map((c, i) => ({ x: 20 + (i % 8) * (g.W - 40) / 8, y: g.H - (i < 8 ? 136 : 72), z: null })); }
+function draw(mark) {
+  const g = geo();
+  TK.$('#vn').innerHTML = `<circle cx="${g.ca[0]}" cy="${g.ca[1]}" r="${g.r}" fill="rgba(255,143,171,.25)" stroke="#FF8FAB" stroke-width="6"/><circle cx="${g.cb[0]}" cy="${g.cb[1]}" r="${g.r}" fill="rgba(126,200,245,.25)" stroke="#4AA3DF" stroke-width="6"/>`;
+  Object.assign(TK.$('#la').style, { left: g.ca[0] - g.r * .3 + 'px', top: g.ca[1] - g.r - 50 + 'px', color: '#D84F6B' }); TK.$('#la').textContent = S.la;
+  Object.assign(TK.$('#lb').style, { left: g.cb[0] + g.r * .3 + 'px', top: g.cb[1] - g.r - 50 + 'px', color: '#1F5E8C' }); TK.$('#lb').textContent = S.lb;
+  TK.$$('.cd').forEach(c => c.remove());
+  S.cards.forEach((c, i) => { const [t, ans] = c.split('|'); const d = TK.el('div', { class: 'cd', 'data-i': i }); d.textContent = t.trim(); d.style.left = pos[i].x + 'px'; d.style.top = pos[i].y + 'px';
+    TK.$('#bd').appendChild(d); if (mark && ans) d.classList.add(zone(i) === ans.trim().toUpperCase() ? 'ok' : 'bad'); });
+}
+function zone(i) { const g = geo(), el = TK.$(`.cd[data-i="${i}"]`); const r = el.getBoundingClientRect(), b = TK.$('#bd').getBoundingClientRect(); const x = r.left - b.left + r.width / 2, y = r.top - b.top + r.height / 2;
+  const inA = Math.hypot(x - g.ca[0], y - g.ca[1]) < g.r, inB = Math.hypot(x - g.cb[0], y - g.cb[1]) < g.r; return inA && inB ? 'AB' : inA ? 'A' : inB ? 'B' : 'N'; }
+let drag = null, ox, oy;
+TK.$('#bd').addEventListener('pointerdown', e => { const c = e.target.closest('.cd'); if (!c) return; drag = c; const r = c.getBoundingClientRect(); ox = e.clientX - r.left; oy = e.clientY - r.top; c.setPointerCapture(e.pointerId); c.classList.add('drag'); c.classList.remove('ok', 'bad'); });
+TK.$('#bd').addEventListener('pointermove', e => { if (!drag) return; const b = TK.$('#bd').getBoundingClientRect(); drag.style.left = e.clientX - b.left - ox + 'px'; drag.style.top = e.clientY - b.top - oy + 'px'; });
+TK.$('#bd').addEventListener('pointerup', () => { if (!drag) return; const i = +drag.dataset.i; pos[i] = { x: parseFloat(drag.style.left), y: parseFloat(drag.style.top) }; drag.classList.remove('drag'); drag = null; TK.tick(); });
+TK.$('#chk').onclick = () => { draw(true); const has = S.cards.filter(c => c.includes('|')); const ok = S.cards.filter((c, i) => c.includes('|') && zone(i) === c.split('|')[1].trim().toUpperCase()).length;
+  if (!has.length) return TK.toast('卡片沒有設定答案'); if (ok === has.length) { TK.ding(); TK.confetti(); TK.toast('全部正確！'); } else { TK.buzz(); TK.toast('對了 ' + ok + ' / ' + has.length + ' 張'); } };
+TK.$('#rs').onclick = () => { layout(); draw(); };
+TK.$('#bd').addEventListener('click', async e => { const l = e.target.closest('.lab'); if (!l) return; const k = l.dataset.l === '0' ? 'la' : 'lb'; const v = await TK.ask('圓圈標題', S[k]); if (v) { S[k] = v; TK.save(); draw(); } });
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一張：文字|A、B、AB 或 N', S.cards.join('\n'), true); if (v != null && TK.lines(v).length) { S.cards = TK.lines(v).slice(0, 16); TK.save(); layout(); draw(); } };
+window.vennApi = { zone, move: (i, x, y) => { pos[i] = { x, y }; draw(); }, geo };
+addEventListener('resize', () => { layout(); draw(); });
+layout(); draw();
+</script>
+</body>
+</html>

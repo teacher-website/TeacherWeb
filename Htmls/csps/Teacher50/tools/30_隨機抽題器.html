@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.qc{width:min(92vw,1150px);min-height:min(48vh,460px);background:#fff;border:6px solid var(--line);border-radius:40px;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center}
+.qc .no{font-size:24px;color:var(--ink2)}
+.qc .qt{font-size:clamp(34px,4.5vw,72px);font-weight:900;line-height:1.35}
+.who{font-size:clamp(30px,3.5vw,52px);font-weight:900;color:#D84F6B;min-height:60px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="qc" id="qc"><div class="no" id="no"></div><div class="qt" id="qt">按「抽一題」開始</div></div>
+  <div class="who" id="who"></div>
+  <div class="row"><button class="btn big g" id="draw">🎫 抽一題</button><button class="btn o" id="stu">🙋 抽一位回答</button><button class="btn w" id="rs">↺ 題目放回</button><button class="btn p" id="edit">✏️ 編輯題庫</button></div>
+  <div class="muted" id="left"></div>
+</div>
+</main>
+<script>
+TK.init({ id: '30', roster: true, help: '・題庫一行一題，抽過的題目不會再出現，直到按「題目放回」。<br>・「抽一位回答」從班級名單抽人，同一輪不重複。<br>・可用於口頭問答、複習、閱讀理解提問。' });
+const S = TK.state({ qs: ['說出三種會飛的動物', '用「因為…所以…」造一個句子', '25 + 38 = ?', '地球繞太陽一圈大約要多久？', '說一個你最喜歡的成語和意思', '台灣最高的山是哪一座？', '一年有幾個月有 31 天？', '說出兩種可以回收的垃圾'], used: [], usedStu: [] });
+function upd() { TK.$('#left').textContent = `還有 ${S.qs.length - S.used.length} / ${S.qs.length} 題`; }
+TK.$('#draw').onclick = () => {
+  const left = S.qs.map((q, i) => i).filter(i => !S.used.includes(i)); if (!left.length) return TK.toast('題目抽完了，按「題目放回」');
+  let k = 0; const it = setInterval(() => { TK.$('#qt').textContent = S.qs[left[TK.rand(left.length)]]; TK.tick();
+    if (++k > 8) { clearInterval(it); const i = left[TK.rand(left.length)]; S.used.push(i); TK.save(); TK.$('#qt').textContent = S.qs[i]; TK.$('#no').textContent = '第 ' + S.used.length + ' 題'; TK.$('#qc').classList.remove('pop'); void TK.$('#qc').offsetWidth; TK.$('#qc').classList.add('pop'); TK.ding(); upd(); } }, 60);
+};
+TK.$('#stu').onclick = () => { let r = TK.roster().filter(s => !S.usedStu.includes(s.no)); if (!r.length) { S.usedStu = []; r = TK.roster(); }
+  const s = r[TK.rand(r.length)]; S.usedStu.push(s.no); TK.save(); TK.$('#who').textContent = '🙋 請 ' + TK.label(s) + ' 回答'; TK.ding(); };
+TK.$('#rs').onclick = () => { S.used = []; S.usedStu = []; TK.save(); upd(); TK.toast('題目已全部放回'); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('題庫（一行一題）', S.qs.join('\n'), true); if (v != null && TK.lines(v).length) { S.qs = TK.lines(v); S.used = []; TK.save(); upd(); } };
+upd();
+</script>
+</body>
+</html>

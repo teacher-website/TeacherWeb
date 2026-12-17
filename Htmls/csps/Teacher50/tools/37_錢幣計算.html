@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 380px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.bank{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center}
+.coin{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;cursor:pointer;user-select:none;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15),0 6px 10px rgba(0,0,0,.12);transition:transform .12s;flex:0 0 auto}
+.coin:active{transform:scale(.9)}
+.c1{width:62px;height:62px;background:radial-gradient(#F4E2B8,#D9B56C);font-size:26px;color:#7A5A20}
+.c5{width:74px;height:74px;background:radial-gradient(#EFEFEF,#BDBDBD);font-size:28px;color:#555}
+.c10{width:84px;height:84px;background:radial-gradient(#F5E4B0,#D4AE55);font-size:30px;color:#7A5A20}
+.c50{width:96px;height:96px;background:radial-gradient(#FFF2B3,#E6C24C);font-size:32px;color:#7A5A20;border:5px solid #D9B56C}
+.bill{width:150px;height:78px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:34px;cursor:pointer;user-select:none;box-shadow:0 6px 10px rgba(0,0,0,.12);border:4px solid rgba(255,255,255,.7)}
+.b100{background:#F7B7B7;color:#9E2F2F}.b500{background:#E8C99A;color:#7A4E1A}.b1000{background:#A9D4F5;color:#1F5E8C}
+.tray{min-height:240px;background:#FFF8E1;border:4px dashed #FFB74D;border-radius:26px;display:flex;flex-wrap:wrap;gap:10px;padding:14px;align-content:flex-start}
+.tot{font-size:clamp(46px,5vw,80px);font-weight:900;text-align:center;color:#D84F6B}
+.task{font-size:30px;font-weight:900;text-align:center;min-height:46px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="col">
+    <div class="card"><b>點錢放進盤子</b><div class="bank" id="bank"></div></div>
+    <div><b>💰 盤子（點一下拿出來）</b><div class="tray" id="tray"></div></div>
+  </div>
+  <div class="col">
+    <div class="card"><div class="muted">盤子裡共有</div><div class="tot" id="tot">0 元</div><div class="muted" id="cnt"></div></div>
+    <div class="card" style="background:var(--lemon2)"><div class="task" id="task">按下方按鈕出題</div>
+      <div class="row" style="justify-content:center"><button class="btn sm o" data-q="make">湊出 N 元</button><button class="btn sm b" data-q="change">找零錢</button><button class="btn sm g" id="chk">✔ 對答案</button></div>
+      <div class="row" style="justify-content:center;margin-top:6px"><select class="inp" id="lv"><option value="100">100 元以內</option><option value="500">500 元以內</option><option value="1000">1000 元以內</option></select></div></div>
+    <button class="btn w" id="clr">🧹 清空盤子</button>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '37', help: '・點上方的硬幣或紙鈔放進盤子，自動加總；點盤子裡的錢拿出來。<br>・「湊出 N 元」：用最少或任意的錢湊出題目金額。<br>・「找零錢」：題目給價錢和付的錢，學生把要找的錢放進盤子。' });
+const M = [[1, 'coin c1'], [5, 'coin c5'], [10, 'coin c10'], [50, 'coin c50'], [100, 'bill b100'], [500, 'bill b500'], [1000, 'bill b1000']];
+let tray = [], target = null;
+const cls = v => M.find(m => m[0] === v)[1];
+TK.$('#bank').innerHTML = M.map(m => `<div class="${m[1]}" data-v="${m[0]}">${m[0]}</div>`).join('');
+function render() {
+  tray.sort((a, b) => b - a);
+  TK.$('#tray').innerHTML = tray.map((v, i) => `<div class="${cls(v)}" data-i="${i}">${v}</div>`).join('');
+  const t = tray.reduce((a, b) => a + b, 0); TK.$('#tot').textContent = t + ' 元';
+  TK.$('#cnt').textContent = M.map(m => [m[0], tray.filter(v => v === m[0]).length]).filter(x => x[1]).map(x => x[0] + '元×' + x[1]).join('、');
+}
+TK.$('#bank').onclick = e => { const c = e.target.closest('[data-v]'); if (!c) return; tray.push(+c.dataset.v); TK.beep(1500, .06, 'triangle'); render(); };
+TK.$('#tray').onclick = e => { const c = e.target.closest('[data-i]'); if (!c) return; tray.splice(+c.dataset.i, 1); render(); };
+TK.$('#clr').onclick = () => { tray = []; render(); };
+document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const L = +TK.$('#lv').value;
+  if (b.dataset.q === 'make') { target = TK.rand(L - 5) + 6; TK.$('#task').textContent = `請湊出 ${target} 元`; }
+  else { const price = TK.rand(L - 10) + 5, pay = [10, 50, 100, 500, 1000].find(p => p > price) || 1000; target = pay - price; TK.$('#task').textContent = `買 ${price} 元的東西，付 ${pay} 元，要找多少錢？`; }
+  tray = []; render(); });
+TK.$('#chk').onclick = () => { if (target == null) return; const t = tray.reduce((a, b) => a + b, 0);
+  if (t === target) { TK.ding(); TK.confetti(); TK.toast('✅ 答對了！' + target + ' 元'); } else { TK.buzz(); TK.toast(t < target ? '還差 ' + (target - t) + ' 元' : '多了 ' + (t - target) + ' 元'); } };
+window.moneyApi = { total: () => tray.reduce((a, b) => a + b, 0), target: () => target };
+render();
+</script>
+</body>
+</html>

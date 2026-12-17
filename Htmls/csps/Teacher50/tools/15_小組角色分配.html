@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.gp h3{margin:0 0 6px;font-size:26px}
+.m{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:14px;background:#FFF7FA;margin:4px 0;font-size:22px}
+.m .role{font-weight:900;border-radius:30px;padding:0 12px;font-size:19px}
+</style></head><body>
+<main class="tk-main">
+  <div class="row noprint" style="margin-bottom:12px">
+    <span>依座號分成</span><select class="inp" id="ng"></select><span>組</span>
+    <button class="btn sm p" id="grp">🧩 班級分組</button><button class="btn sm w" id="paste">📋 貼上自己的分組</button><span class="pill" id="gsrc"></span>
+    <button class="btn sm o" id="roles">✏️ 編輯角色</button>
+    <button class="btn big g" id="go">🎲 分配角色</button><button class="btn sm w" id="clrRole">清除角色</button>
+    <button class="btn sm b" onclick="print()">🖨 列印</button>
+  </div>
+  <div class="groups" id="gs"></div>
+</main>
+<script>
+TK.init({ id: '15', roster: true, onRoster: () => { S.custom = null; TK.save(); render(); }, help: '・預設依座號平均分組；若已用「抽籤分組座位王」分好組，按「貼上自己的分組」，一行一組、名字用空白或逗號隔開。<br>・有「🧩 班級分組」時直接用那份分組，分配好的角色也會顯示在<b>小組加分榜</b>的組員旁邊。<br>・按「分配角色」各組隨機分配角色；人數比角色多時，多的人是「組員」。<br>・角色可自行編輯（一行一個，可加 emoji）。' });
+const COL = ['#FFD6E0', '#E3F2FD', '#DFF7EC', '#FFF3C4', '#F1E9FF', '#FFE0CC'];
+const S = TK.state({ ng: 6, roles: ['👑 組長', '✍️ 記錄員', '🎤 報告員', '⏱️ 計時員', '📦 材料長', '👍 鼓勵員'], custom: null, assign: null });
+TK.$('#ng').innerHTML = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option>${n}</option>`).join('');
+let gnames = null, gnos = null;   // 用班級分組時：組名、每位組員的座號（角色存回班級分組，小組加分榜會顯示）
+function groups() {
+  gnames = null; gnos = null;
+  if (S.custom) return S.custom;
+  const M = TK.groupMembers(); if (M) { const ks = M.filter(g => g.members.length); gnames = ks.map(g => g.name); gnos = ks.map(g => g.members.map(s => s.no)); return ks.map(g => g.members.map(TK.label)); }
+  const r = TK.roster().map(TK.label), g = Array.from({ length: S.ng }, () => []);
+  r.forEach((n, i) => g[Math.floor(i * S.ng / r.length)].push(n)); return g;
+}
+function render() {
+  TK.$('#ng').value = S.ng; TK.$('#ng').disabled = !!S.custom || !!TK.groupData(); TK.$('#gsrc').textContent = S.custom ? '用貼上的分組' : TK.groupData() ? '用班級分組（🧩）' : '依座號平均分';
+  const gs = groups();
+  TK.$('#gs').innerHTML = gs.map((g, gi) => `<div class="card gp" style="background:${COL[gi % 6]}"><h3>${gnames ? TK.esc(gnames[gi]) : '第 ' + (gi + 1) + ' 組'}</h3>` + g.map((n, i) => {
+    const G = TK.groupData(), ro = gnos ? ((G.roles || {})[gnos[gi][i]] || null) : (S.assign && S.assign[gi] ? S.assign[gi][i] : null);
+    return `<div class="m"><span>${TK.esc(n)}</span>${ro != null ? `<span class="role pop" style="background:#fff">${TK.esc(ro)}</span>` : ''}</div>`; }).join('') + '</div>').join('');
+}
+TK.$('#go').onclick = () => {
+  S.assign = groups().map(g => { const roles = TK.shuffle(S.roles.slice(0, g.length)); while (roles.length < g.length) roles.push('🙂 組員'); return TK.shuffle(roles); });
+  if (gnos) { const G = TK.groupData(); G.roles = {}; gnos.forEach((g, gi) => g.forEach((no, i) => { G.roles[no] = S.assign[gi][i]; })); TK.saveGroups(G); }
+  TK.save(); render(); TK.ding();
+};
+TK.$('#clrRole').onclick = () => { S.assign = null; const G = TK.groupData(); if (G) { delete G.roles; TK.saveGroups(G); } TK.save(); render(); };
+TK.$('#ng').onchange = e => { S.ng = +e.target.value; S.assign = null; TK.save(); render(); };
+TK.$('#roles').onclick = async () => { const v = await TK.ask('角色（一行一個，前面的優先分配）', S.roles.join('\n'), true); if (v != null && TK.lines(v).length) { S.roles = TK.lines(v); S.assign = null; TK.save(); render(); } };
+TK.$('#grp').onclick = () => TK.editGroups(() => { S.custom = null; S.assign = null; TK.save(); render(); });
+TK.$('#paste').onclick = async () => { const v = await TK.ask('一行一組，名字用空白或逗號隔開（清空＝改回依座號分組）', S.custom ? S.custom.map(g => g.join(' ')).join('\n') : '', true);
+  if (v == null) return; const g = TK.lines(v).map(l => l.split(/[\s,、，]+/).filter(Boolean)); S.custom = g.length ? g : null; S.assign = null; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:300px 1fr;gap:16px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.as{padding:8px 12px;border-radius:16px;border:3px solid var(--line);background:#fff;margin-bottom:8px;cursor:pointer}
+.as.on{background:var(--sky);color:#fff;border-color:var(--sky)}
+.as small{display:block;font-size:15px}
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.seat{border-radius:16px;padding:8px 4px;text-align:center;cursor:pointer;font-weight:800;background:#fff;border:3px solid var(--line);user-select:none}
+.seat.y{background:#7ED9B0;color:#fff;border-color:#5CC596}.seat.l{background:#FFB74D;color:#fff;border-color:#F5A030}
+.miss{font-size:30px;font-weight:900;color:#D84F6B;line-height:1.5}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card"><b>作業清單</b><div id="list" style="margin-top:8px"></div>
+    <div class="row"><button class="btn sm g" id="add">＋新作業</button><button class="btn sm w" id="del">刪除</button><button class="btn sm b" id="csv">⬇️ CSV</button></div></div>
+  <div class="col">
+    <div class="row"><b style="font-size:28px" id="title"></b><span class="pill" id="cnt"></span><span class="muted">點一下：已交 → 遲交 → 未交</span></div>
+    <div class="seats" id="seats"></div>
+    <div class="card" style="background:#FFF0F5"><b>還沒交：</b><div class="miss" id="miss"></div></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '13', roster: true, seats: true, onRoster: () => render(), help: '・左邊新增作業（例：國語習作 P.12），點作業切換。<br>・點座號：綠色已交、橘色遲交、白色未交。<br>・下方大字列出還沒交的人，可直接投影提醒。<br>・CSV 匯出所有作業的繳交狀況。' });
+const S = TK.state({ list: [{ id: 1, name: '國語習作', date: TK.today(), got: {} }], cur: 1, next: 2 });
+const cur = () => S.list.find(a => a.id === S.cur) || S.list[0];
+function render() {
+  const a = cur(); const r = TK.roster();
+  TK.$('#list').innerHTML = S.list.map(x => { const n = Object.keys(x.got).length; return `<div class="as ${x === a ? 'on' : ''}" data-id="${x.id}">${TK.esc(x.name)}<small>${x.date}・${n}/${r.length}</small></div>`; }).join('');
+  if (!a) { TK.$('#seats').innerHTML = ''; TK.$('#title').textContent = '請新增作業'; TK.$('#miss').textContent = ''; return; }
+  TK.$('#title').textContent = a.name;
+  TK.$('#seats').innerHTML = r.map(s => { const v = a.got[s.no]; return `<div class="seat ${v === 1 ? 'y' : v === 2 ? 'l' : ''}" data-n="${s.no}">${TK.esc(TK.label(s))}</div>`; }).join('');
+  const miss = r.filter(s => !a.got[s.no]); TK.$('#cnt').textContent = `已交 ${r.length - miss.length} / ${r.length}`;
+  TK.$('#miss').textContent = miss.length ? miss.map(TK.label).join('、') : '全部交齊了！🎉';
+}
+TK.$('#seats').onclick = e => { const c = e.target.closest('[data-n]'); if (!c) return; const a = cur(), n = c.dataset.n; const v = a.got[n] || 0; const nv = v === 0 ? 1 : v === 1 ? 2 : 0; if (nv) a.got[n] = nv; else delete a.got[n]; TK.save(); TK.tick(); render();
+  if (!TK.roster().some(s => !a.got[s.no])) TK.confetti(); };
+TK.$('#list').onclick = e => { const c = e.target.closest('[data-id]'); if (c) { S.cur = +c.dataset.id; TK.save(); render(); } };
+TK.$('#add').onclick = async () => { const n = await TK.ask('作業名稱', ''); if (!n) return; S.list.unshift({ id: S.next, name: n, date: TK.today(), got: {} }); S.cur = S.next++; TK.save(); render(); };
+TK.$('#del').onclick = async () => { const a = cur(); if (a && await TK.confirm('刪除作業「' + a.name + '」？')) { S.list = S.list.filter(x => x !== a); S.cur = S.list[0] ? S.list[0].id : 0; TK.save(); render(); } };
+TK.$('#csv').onclick = () => { const r = TK.roster(); TK.csv('作業繳交_' + TK.today() + '.csv', [['座號', '姓名', ...S.list.map(a => a.date + ' ' + a.name)], ...r.map(s => [s.no, s.name, ...S.list.map(a => ['未交', '已交', '遲交'][a.got[s.no] || 0])])]); };
+render(); TK.seatmap('#seats', '.seat', 190);
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:340px 1fr;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stats div{background:#fff;border:3px solid var(--line);border-radius:18px;text-align:center;padding:8px}
+.stats b{display:block;font-size:clamp(30px,3vw,46px);color:#D84F6B;line-height:1.2}
+.chart{display:flex;align-items:flex-end;gap:10px;height:260px;padding:10px;background:#fff;border-radius:20px;border:3px solid var(--line)}
+.chart .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:17px}
+.chart .c i{width:100%;border-radius:12px 12px 0 0;display:block;background:var(--sky)}
+.chart .c i.lo{background:#F7A1A1}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card col"><b>貼上分數</b><p class="muted" style="margin:0">一行一位：「分數」或「姓名 分數」（可從 Excel 複製兩欄）</p><textarea class="inp" id="in" rows="16"></textarea>
+    <div class="row"><span>及格</span><input class="inp" type="number" id="pass" style="width:90px"><button class="btn sm o" id="demo">範例資料</button></div></div>
+  <div class="col">
+    <div class="stats" id="stats"></div>
+    <div class="chart" id="chart"></div>
+    <div class="card"><b>🏅 前三名：</b><span id="top"></span><br><b>💗 需要加油（未及格）：</b><span id="low"></span></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '46', help: '・從 Excel 複製「姓名、分數」兩欄貼上，或只貼分數。<br>・自動計算人數、平均、中位數、眾數、最高、最低、標準差、及格率，並畫出各分數段人數。<br>・資料只在這台電腦，不會上傳。' });
+const S = TK.state({ txt: '', pass: 60 });
+TK.$('#in').value = S.txt; TK.$('#pass').value = S.pass;
+function parse() { return TK.lines(S.txt).map(l => { const m = l.match(/^(.*?)[\s,\t]*(-?\d+(?:\.\d+)?)\s*$/); return m ? { n: m[1].trim(), v: +m[2] } : null; }).filter(Boolean); }
+function render() {
+  const d = parse(), v = d.map(x => x.v).sort((a, b) => a - b), n = v.length;
+  const mean = n ? v.reduce((a, b) => a + b, 0) / n : 0, med = n ? (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) : 0;
+  const freq = {}; v.forEach(x => freq[x] = (freq[x] || 0) + 1); const mf = Math.max(0, ...Object.values(freq)); const mode = n ? Object.keys(freq).filter(k => freq[k] === mf).slice(0, 3).join('、') : '';
+  const sd = n ? Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / n) : 0, pass = v.filter(x => x >= S.pass).length;
+  const f = x => n ? +x.toFixed(1) : '—';
+  TK.$('#stats').innerHTML = [['人數', n || '—'], ['平均', f(mean)], ['中位數', f(med)], ['眾數', mode || '—'], ['最高', n ? v[n - 1] : '—'], ['最低', n ? v[0] : '—'], ['標準差', f(sd)], ['及格率', n ? Math.round(pass / n * 100) + '%' : '—']].map(s => `<div>${s[0]}<b>${s[1]}</b></div>`).join('');
+  const bands = [[0, 59, '0-59'], [60, 69, '60-69'], [70, 79, '70-79'], [80, 89, '80-89'], [90, 100, '90-100']]; const cnt = bands.map(b => v.filter(x => x >= b[0] && x <= b[1] + .999).length), mx = Math.max(1, ...cnt);
+  TK.$('#chart').innerHTML = bands.map((b, i) => `<div class="c"><b>${cnt[i]}</b><i class="${b[1] < S.pass ? 'lo' : ''}" style="height:${cnt[i] / mx * 80}%"></i>${b[2]}</div>`).join('');
+  const named = d.filter(x => x.n); const srt = named.slice().sort((a, b) => b.v - a.v);
+  TK.$('#top').textContent = srt.slice(0, 3).map(x => x.n + ' ' + x.v).join('、') || '（沒有姓名）';
+  TK.$('#low').textContent = named.filter(x => x.v < S.pass).map(x => x.n + ' ' + x.v).join('、') || '無';
+  window.statResult = { n, mean, med, sd };
+}
+TK.$('#in').oninput = e => { S.txt = e.target.value; TK.save(); render(); };
+TK.$('#pass').onchange = e => { S.pass = +e.target.value || 60; TK.save(); render(); };
+TK.$('#demo').onclick = () => { S.txt = TK.roster().map(s => s.name + '\t' + (55 + TK.rand(46))).join('\n'); TK.$('#in').value = S.txt; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

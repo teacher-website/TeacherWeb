@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.tk2{width:min(92vw,1100px);background:#fff;border-radius:30px;border:6px dashed #FFB74D;padding:30px;text-align:center;position:relative;box-shadow:var(--shadow)}
+.tk2:before,.tk2:after{content:'';position:absolute;top:50%;width:50px;height:50px;border-radius:50%;background:var(--bg);transform:translateY(-50%)}
+.tk2:before{left:-30px}.tk2:after{right:-30px}
+.tk2 .h{font-size:26px;color:var(--ink2)}
+.tk2 .p{font-size:clamp(40px,5vw,78px);font-weight:900;line-height:1.3;color:#5D4037}
+.tpl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:min(92vw,1100px)}
+.tpl div{background:#fff;border-radius:24px;border:4px solid var(--line);padding:14px;text-align:center;font-size:clamp(22px,2.2vw,32px);font-weight:800}
+.tpl b{font-size:56px;display:block;color:#FF8FAB}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="tk2"><div class="h">🎟️ 出口票・下課前寫一寫</div><div class="p pop" id="p"></div></div>
+  <div class="row"><button class="btn big g" id="draw">🎲 換一題</button><button class="btn o" id="t321">3-2-1 版</button><select class="inp" id="tm"><option value="0">不計時</option><option value="60">1 分鐘</option><option value="120">2 分鐘</option><option value="180">3 分鐘</option></select><button class="btn p" id="edit">✏️ 題目</button><span class="big" id="clock" style="font-size:44px"></span></div>
+  <div class="tpl hide" id="tpl"><div><b>3</b>件今天學到的事</div><div><b>2</b>個覺得有趣的地方</div><div><b>1</b>個還想問的問題</div></div>
+</div>
+</main>
+<script>
+TK.init({ id: '43', help: '・下課前 3 分鐘，隨機出一個反思題目，學生寫在便條紙交給老師當「出口票」。<br>・「3-2-1 版」是經典格式：3 件學到的事、2 個有趣的地方、1 個問題。<br>・可設定計時，時間到會響鈴。題目可自行編輯。' });
+const S = TK.state({ ps: ['今天學到最重要的一件事是什麼？', '今天的課，有哪裡還不太懂？', '用一句話告訴沒來上課的同學今天學了什麼', '今天的內容可以用在生活中的哪裡？', '給今天的自己打幾分（1～5）？為什麼？', '如果要出一題考同學，你會出什麼？', '今天你幫助了誰，或誰幫助了你？', '畫一個表情代表今天上課的心情，並說明原因'] });
+let last = -1, timer = null;
+function draw() { TK.$('#tpl').classList.add('hide'); let i; do { i = TK.rand(S.ps.length); } while (S.ps.length > 1 && i === last); last = i; const p = TK.$('#p'); p.textContent = S.ps[i]; p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); startT(); }
+function startT() { clearInterval(timer); const T = +TK.$('#tm').value; if (!T) { TK.$('#clock').textContent = ''; return; } const t0 = Date.now();
+  timer = setInterval(() => { const l = T - (Date.now() - t0) / 1000; TK.$('#clock').textContent = '⏳ ' + TK.fmt(Math.ceil(l)); if (l <= 0) { clearInterval(timer); TK.$('#clock').textContent = '⏰ 時間到'; TK.alarm(); } }, 250); }
+TK.$('#draw').onclick = draw;
+TK.$('#t321').onclick = () => { TK.$('#p').textContent = '請寫下你的 3-2-1'; TK.$('#tpl').classList.remove('hide'); startT(); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一題', S.ps.join('\n'), true); if (v != null && TK.lines(v).length) { S.ps = TK.lines(v); TK.save(); draw(); } };
+TK.$('#p').textContent = S.ps[0];
+</script>
+</body>
+</html>

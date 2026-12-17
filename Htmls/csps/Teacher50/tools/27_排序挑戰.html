@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.q{font-size:clamp(28px,3vw,44px);font-weight:900;text-align:center;margin:0 0 14px;cursor:pointer}
+.list{display:flex;flex-direction:column;gap:10px;max-width:1000px;margin:0 auto}
+.it{display:flex;align-items:center;gap:14px;padding:12px 20px;border-radius:22px;background:#fff;border:4px solid var(--line);font-size:clamp(24px,2.6vw,38px);font-weight:800;cursor:grab;touch-action:none;user-select:none;box-shadow:var(--shadow)}
+.it .n{width:52px;height:52px;border-radius:50%;background:var(--pink2);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:26px}
+.it.drag{opacity:.85;transform:scale(1.03);z-index:5;position:relative;cursor:grabbing;border-color:var(--orange)}
+.it.ok{border-color:#7ED9B0;background:#DFF7EC}.it.bad{border-color:#F06A6A;background:#FFE3E3}
+</style></head><body>
+<main class="tk-main">
+  <h2 class="q" id="q"></h2>
+  <div class="list" id="list"></div>
+  <div class="row" style="justify-content:center;margin-top:16px"><button class="btn big g" id="chk">✔ 檢查</button><button class="btn o" id="shuf">🔀 重新打亂</button><button class="btn p" id="edit">✏️ 編輯題目</button><button class="btn w" id="ansb">👀 看答案</button></div>
+</main>
+<script>
+TK.init({ id: '27', help: '・拖曳卡片（滑鼠或手指）排成正確順序，按「檢查」：綠色正確、紅色錯誤。<br>・編輯時第一行是題目，之後依「正確順序」一行一個。<br>・可用在故事順序、實驗步驟、數字大小、歷史年代。' });
+const S = TK.state({ q: '把植物的一生排好順序', items: ['🌰 種子', '🌱 發芽', '🌿 長出葉子', '🌼 開花', '🍎 結果實'] });
+let order = [];
+function render(mark) {
+  TK.$('#q').textContent = S.q;
+  TK.$('#list').innerHTML = order.map((k, i) => `<div class="it ${mark ? (k === i ? 'ok' : 'bad') : ''}" data-k="${k}"><span class="n">${i + 1}</span><span>${TK.esc(S.items[k])}</span></div>`).join('');
+}
+function shuffle() { const n = S.items.length; do { order = TK.shuffle([...Array(n).keys()]); } while (n > 1 && order.every((k, i) => k === i)); render(); }
+let drag = null, startY = 0;
+TK.$('#list').addEventListener('pointerdown', e => { const it = e.target.closest('.it'); if (!it) return; drag = it; startY = e.clientY; it.setPointerCapture(e.pointerId); it.classList.add('drag'); });
+TK.$('#list').addEventListener('pointermove', e => { if (!drag) return; drag.style.transform = `translateY(${e.clientY - startY}px) scale(1.03)`; });
+TK.$('#list').addEventListener('pointerup', e => { if (!drag) return;
+  const items = TK.$$('.it'), from = items.indexOf(drag); let to = items.length - 1;
+  for (let i = 0; i < items.length; i++) { if (items[i] === drag) continue; const r = items[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { to = i > from ? i - 1 : i; break; } }
+  const [k] = order.splice(from, 1); order.splice(to, 0, k); drag = null; TK.tick(); render(); });
+TK.$('#chk').onclick = () => { render(true); const ok = order.every((k, i) => k === i); if (ok) { TK.ding(); TK.confetti(); TK.toast('全部正確！🎉'); } else { TK.buzz(); TK.toast('對了 ' + order.filter((k, i) => k === i).length + ' / ' + order.length + ' 個'); } };
+TK.$('#shuf').onclick = shuffle;
+TK.$('#ansb').onclick = () => { order = [...Array(S.items.length).keys()]; render(true); };
+TK.$('#edit').onclick = async () => { const v = await TK.ask('第一行是題目，之後依正確順序一行一個', [S.q, ...S.items].join('\n'), true); if (v == null) return; const l = TK.lines(v); if (l.length < 3) return TK.toast('至少要有題目和兩個項目'); S.q = l[0]; S.items = l.slice(1); TK.save(); shuffle(); };
+window.sortApi = { order: () => order.slice(), set: o => { order = o; render(); } };
+shuffle();
+</script>
+</body>
+</html>

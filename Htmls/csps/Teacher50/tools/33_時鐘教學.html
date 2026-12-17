@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 400px;gap:16px;align-items:center}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+svg{width:min(100%,calc(100vh - 110px));aspect-ratio:1;display:block;margin:auto;touch-action:none}
+.dg{font-size:clamp(50px,6vw,90px);font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
+.task{font-size:34px;font-weight:900;text-align:center;color:#D84F6B;min-height:50px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <svg id="sv" viewBox="0 0 600 600"></svg>
+  <div class="col">
+    <div class="card"><div class="dg" id="dg"></div><div style="text-align:center" id="zh"></div></div>
+    <div class="row"><label><input type="checkbox" id="showd" checked> 顯示時間</label><label><input type="checkbox" id="showm"> 顯示分鐘刻度數字</label></div>
+    <div class="row"><button class="btn sm w" data-a="-60">－1時</button><button class="btn sm w" data-a="-5">－5分</button><button class="btn sm w" data-a="-1">－1分</button><button class="btn sm w" data-a="1">＋1分</button><button class="btn sm w" data-a="5">＋5分</button><button class="btn sm w" data-a="60">＋1時</button></div>
+    <div class="card" style="background:var(--lemon2)"><div class="task" id="task">按「出題」練習撥鐘</div>
+      <div class="row" style="justify-content:center"><select class="inp" id="lv"><option value="60">整點</option><option value="30">半點</option><option value="15">15 分</option><option value="5">5 分</option><option value="1">1 分</option></select><button class="btn o" id="q">🎲 出題</button><button class="btn g" id="chk">✔ 對答案</button></div></div>
+    <button class="btn sm b" id="now">🕒 現在時間</button>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '33', help: '・拖曳長針（分針）時，短針（時針）會跟著移動，和真的時鐘一樣；拖曳短針則以小時為單位。<br>・右側按鈕可微調；「出題」會給一個時間，學生上台撥鐘後按「對答案」。<br>・出題時建議先關掉「顯示時間」。' });
+let m = 10 * 60 + 10, target = null;
+const S = TK.state({ showd: true, showm: false });
+TK.$('#showd').checked = S.showd; TK.$('#showm').checked = S.showm;
+function zh(t) { const h = Math.floor(t / 60) % 12 || 12, mm = t % 60; return h + ' 點' + (mm === 0 ? '整' : mm === 30 ? '半' : ' ' + mm + ' 分'); }
+function draw() {
+  m = ((m % 720) + 720) % 720;
+  let s = '<circle cx="300" cy="300" r="285" fill="#fff" stroke="#FF8FAB" stroke-width="14"/><circle cx="300" cy="300" r="268" fill="#FFF7FA"/>';
+  for (let i = 0; i < 60; i++) { const a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 236 : 250;
+    s += `<line x1="${300 + r1 * Math.sin(a)}" y1="${300 - r1 * Math.cos(a)}" x2="${300 + 264 * Math.sin(a)}" y2="${300 - 264 * Math.cos(a)}" stroke="#5D4037" stroke-width="${big ? 5 : 2}"/>`; }
+  for (let i = 1; i <= 12; i++) { const a = i * 30 * Math.PI / 180; s += `<text x="${300 + 198 * Math.sin(a)}" y="${300 - 198 * Math.cos(a) + 20}" text-anchor="middle" font-size="58" font-weight="900" fill="#5D4037">${i}</text>`;
+    if (S.showm) s += `<text x="${300 + 150 * Math.sin(a)}" y="${300 - 150 * Math.cos(a) + 10}" text-anchor="middle" font-size="26" fill="#4AA3DF" font-weight="700">${(i * 5) % 60 === 0 ? '00' : i * 5}</text>`; }
+  const ha = (m / 720) * 360, ma = (m % 60) * 6;
+  s += `<g id="hh" transform="rotate(${ha} 300 300)" style="cursor:grab"><line x1="300" y1="320" x2="300" y2="150" stroke="#5D4037" stroke-width="22" stroke-linecap="round"/><line x1="300" y1="300" x2="300" y2="120" stroke="transparent" stroke-width="60"/></g>`;
+  s += `<g id="mh" transform="rotate(${ma} 300 300)" style="cursor:grab"><line x1="300" y1="330" x2="300" y2="70" stroke="#FF8FAB" stroke-width="14" stroke-linecap="round"/><line x1="300" y1="300" x2="300" y2="60" stroke="transparent" stroke-width="50"/></g><circle cx="300" cy="300" r="18" fill="#FFB74D"/>`;
+  TK.$('#sv').innerHTML = s;
+  const h = Math.floor(m / 60) || 12;
+  TK.$('#dg').textContent = S.showd ? h + ':' + TK.pad(m % 60) : '?:??'; TK.$('#zh').textContent = S.showd ? zh(m) : '';
+}
+let drag = null, lastA = 0;
+const angle = e => { const r = TK.$('#sv').getBoundingClientRect(); const a = Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2)) * 180 / Math.PI; return (a + 360) % 360; };
+TK.$('#sv').addEventListener('pointerdown', e => { const g = e.target.closest('#hh,#mh'); if (!g) return; drag = g.id; lastA = angle(e); TK.$('#sv').setPointerCapture(e.pointerId); });
+TK.$('#sv').addEventListener('pointermove', e => { if (!drag) return; const a = angle(e);
+  if (drag === 'mh') { let d = a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; const newM = Math.round(a / 6) % 60, oldM = m % 60; let delta = newM - oldM; if (d > 0 && delta < -30) delta += 60; if (d < 0 && delta > 30) delta -= 60; m += delta; }
+  else { const hh = Math.floor(a / 30); m = hh * 60 + (m % 60); }
+  lastA = a; draw(); });
+TK.$('#sv').addEventListener('pointerup', () => drag = null);
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { m += +b.dataset.a; draw(); });
+TK.$('#showd').onchange = e => { S.showd = e.target.checked; TK.save(); draw(); };
+TK.$('#showm').onchange = e => { S.showm = e.target.checked; TK.save(); draw(); };
+TK.$('#now').onclick = () => { const d = new Date(); m = (d.getHours() % 12) * 60 + d.getMinutes(); draw(); };
+TK.$('#q').onclick = () => { const st = +TK.$('#lv').value; target = TK.rand(720 / st) * st; TK.$('#task').textContent = '請撥到 ' + zh(target); };
+TK.$('#chk').onclick = () => { if (target == null) return; if (m % 720 === target) { TK.$('#task').textContent = '✅ 答對了！' + zh(target); TK.ding(); TK.confetti(); } else { TK.buzz(); TK.$('#task').textContent = '再試試看：' + zh(target); } };
+window.clockApi = { get: () => m, set: v => { m = v; draw(); } };
+draw();
+</script>
+</body>
+</html>

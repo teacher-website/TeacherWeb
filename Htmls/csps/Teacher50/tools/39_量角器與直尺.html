@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 300px;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+svg{width:100%;height:calc(100vh - 110px);background:#fff;border-radius:26px;border:3px solid var(--line);touch-action:none;user-select:none}
+.deg{font-size:clamp(50px,5vw,80px);font-weight:900;text-align:center;color:#D84F6B}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <svg id="sv" viewBox="0 0 1400 800"></svg>
+  <div class="col">
+    <div class="card"><div class="muted">角度</div><div class="deg" id="deg"></div><div style="text-align:center" id="kind"></div></div>
+    <label><input type="checkbox" id="sd" checked> 顯示度數</label>
+    <label><input type="checkbox" id="sp" checked> 顯示量角器</label>
+    <label><input type="checkbox" id="sr" checked> 顯示直尺</label>
+    <label><input type="checkbox" id="snap" checked> 角度取整數</label>
+    <button class="btn o" id="rnd">🎲 隨機角度</button>
+    <div class="muted">拖曳兩個 ● 改變角度；拖曳量角器、直尺可以移動，拖曳直尺右端 ↻ 可旋轉。</div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '39', help: '・拖曳兩條邊末端的圓點改變角度，右上顯示度數與「銳角／直角／鈍角／平角」。<br>・量角器、直尺可拖曳移動；直尺右端的 ↻ 可旋轉。<br>・可以關掉「顯示度數」，請學生讀量角器。' });
+const S = TK.state({ sd: true, sp: true, sr: true, snap: true });
+let V = [420, 620], A = [0, 50], prot = [420, 620], rul = { x: 760, y: 160, r: 0 }, drag = null, off = [0, 0];
+const rad = d => d * Math.PI / 180, L = 420;
+const ep = a => [V[0] + L * Math.cos(rad(a)), V[1] - L * Math.sin(rad(a))];
+function draw() {
+  ['sd', 'sp', 'sr', 'snap'].forEach(k => TK.$('#' + k).checked = S[k]);
+  let h = '';
+  if (S.sp) { const [px, py] = prot; h += `<g id="prot" style="cursor:move"><path d="M${px - 330} ${py} A330 330 0 0 1 ${px + 330} ${py} Z" fill="rgba(126,200,245,.22)" stroke="#4AA3DF" stroke-width="3"/>`;
+    for (let d = 0; d <= 180; d++) { const big = d % 10 === 0, mid = d % 5 === 0, r1 = 330, r2 = big ? 300 : mid ? 310 : 318, a = rad(d);
+      h += `<line x1="${px + r1 * Math.cos(a)}" y1="${py - r1 * Math.sin(a)}" x2="${px + r2 * Math.cos(a)}" y2="${py - r2 * Math.sin(a)}" stroke="#1F5E8C" stroke-width="${big ? 3 : 1.5}"/>`;
+      if (big) { h += `<text x="${px + 280 * Math.cos(a)}" y="${py - 280 * Math.sin(a) + 7}" text-anchor="middle" font-size="20" font-weight="700" fill="#1F5E8C">${d}</text><text x="${px + 245 * Math.cos(a)}" y="${py - 245 * Math.sin(a) + 6}" text-anchor="middle" font-size="16" fill="#D84F6B">${180 - d}</text>`; } }
+    h += `<circle cx="${px}" cy="${py}" r="6" fill="#1F5E8C"/></g>`; }
+  if (S.sr) { h += `<g id="rul" transform="translate(${rul.x} ${rul.y}) rotate(${rul.r})" style="cursor:move"><rect x="0" y="0" width="600" height="80" rx="8" fill="rgba(255,224,138,.85)" stroke="#C99A2E" stroke-width="3"/>`;
+    for (let mm = 0; mm <= 150; mm++) { const x = 20 + mm * 3.7333, big = mm % 10 === 0; h += `<line x1="${x}" y1="0" x2="${x}" y2="${big ? 30 : mm % 5 === 0 ? 22 : 14}" stroke="#5D4037" stroke-width="${big ? 2.5 : 1.2}"/>`; if (big) h += `<text x="${x}" y="52" text-anchor="middle" font-size="20" font-weight="700" fill="#5D4037">${mm / 10}</text>`; }
+    h += `<text x="560" y="74" font-size="16" fill="#5D4037">cm</text><g id="rot" style="cursor:alias"><circle cx="620" cy="40" r="26" fill="#FFB74D"/><text x="620" y="50" text-anchor="middle" font-size="30" fill="#fff">↻</text></g></g>`; }
+  const e0 = ep(A[0]), e1 = ep(A[1]);
+  let d = ((A[1] - A[0]) % 360 + 360) % 360; if (d > 180) d = 360 - d;
+  const s0 = Math.min(A[0], A[1]), lg = Math.abs(A[1] - A[0]) > 180;
+  h += `<path d="M${V[0] + 70 * Math.cos(rad(A[0]))} ${V[1] - 70 * Math.sin(rad(A[0]))} A70 70 0 0 ${((A[1] - A[0] + 360) % 360) <= 180 ? 0 : 1} ${V[0] + 70 * Math.cos(rad(A[1]))} ${V[1] - 70 * Math.sin(rad(A[1]))}" fill="none" stroke="#FFB74D" stroke-width="6"/>`;
+  h += `<line x1="${V[0]}" y1="${V[1]}" x2="${e0[0]}" y2="${e0[1]}" stroke="#F06A6A" stroke-width="8" stroke-linecap="round"/><line x1="${V[0]}" y1="${V[1]}" x2="${e1[0]}" y2="${e1[1]}" stroke="#8E6BD8" stroke-width="8" stroke-linecap="round"/>`;
+  h += `<circle id="h0" cx="${e0[0]}" cy="${e0[1]}" r="26" fill="#F06A6A" style="cursor:grab"/><circle id="h1" cx="${e1[0]}" cy="${e1[1]}" r="26" fill="#8E6BD8" style="cursor:grab"/><circle cx="${V[0]}" cy="${V[1]}" r="9" fill="#5D4037"/>`;
+  TK.$('#sv').innerHTML = h;
+  const dd = Math.round(d * 10) / 10;
+  TK.$('#deg').textContent = S.sd ? dd + '°' : '?°';
+  TK.$('#kind').textContent = S.sd ? (dd === 0 ? '零角' : dd < 90 ? '銳角' : dd === 90 ? '直角' : dd < 180 ? '鈍角' : '平角') : '';
+  window.angleNow = dd;
+}
+const pt = e => { const r = TK.$('#sv').getBoundingClientRect(), k = 1400 / r.width, k2 = 800 / r.height, s = Math.max(k, k2); const ox = (r.width * s - 1400) / 2, oy = (r.height * s - 800) / 2; return [(e.clientX - r.left) * s - ox, (e.clientY - r.top) * s - oy]; };
+TK.$('#sv').addEventListener('pointerdown', e => { const t = e.target.closest('#h0,#h1,#rot,#rul,#prot'); if (!t) return; drag = t.id; const p = pt(e);
+  if (drag === 'rul') off = [p[0] - rul.x, p[1] - rul.y]; if (drag === 'prot') off = [p[0] - prot[0], p[1] - prot[1]]; TK.$('#sv').setPointerCapture(e.pointerId); });
+TK.$('#sv').addEventListener('pointermove', e => { if (!drag) return; const p = pt(e);
+  if (drag === 'h0' || drag === 'h1') { let a = Math.atan2(V[1] - p[1], p[0] - V[0]) * 180 / Math.PI; if (a < 0) a += 360; if (S.snap) a = Math.round(a); A[drag === 'h0' ? 0 : 1] = a; }
+  if (drag === 'rul') { rul.x = p[0] - off[0]; rul.y = p[1] - off[1]; }
+  if (drag === 'rot') { rul.r = Math.atan2(p[1] - rul.y, p[0] - rul.x) * 180 / Math.PI; if (S.snap) rul.r = Math.round(rul.r); }
+  if (drag === 'prot') { prot = [p[0] - off[0], p[1] - off[1]]; const dv = Math.hypot(prot[0] - V[0], prot[1] - V[1]); if (dv < 25) prot = V.slice(); }
+  draw(); });
+TK.$('#sv').addEventListener('pointerup', () => drag = null);
+['sd', 'sp', 'sr', 'snap'].forEach(k => TK.$('#' + k).onchange = e => { S[k] = e.target.checked; TK.save(); draw(); });
+TK.$('#rnd').onclick = () => { A = [0, 5 + TK.rand(171)]; prot = V.slice(); draw(); };
+window.angleApi = { set: (a, b) => { A = [a, b]; draw(); } };
+draw();
+</script>
+</body>
+</html>

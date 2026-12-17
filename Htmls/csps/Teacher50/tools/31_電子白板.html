@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.tk-main{padding:0;display:flex;flex-direction:column}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:3px solid var(--line)}
+.sw{width:46px;height:46px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px #ddd;cursor:pointer}
+.sw.on{box-shadow:0 0 0 4px #5D4037}
+.tb2{min-width:56px;height:52px;border-radius:16px;border:3px solid var(--line);background:#fff;font-size:24px;cursor:pointer}
+.tb2.on{background:var(--pink2);border-color:var(--pink)}
+.cvw{flex:1;position:relative;background:#fff}
+.cvw canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+</style></head><body>
+<main class="tk-main">
+  <div class="bar">
+    <span id="sws"></span>
+    <button class="tb2" data-t="pen" title="畫筆">✏️</button><button class="tb2" data-t="hl" title="螢光筆">🖍️</button><button class="tb2" data-t="er" title="橡皮擦">🧽</button>
+    <select class="inp" id="size"><option value="3">細</option><option value="6">中</option><option value="12">粗</option><option value="24">特粗</option></select>
+    <select class="inp" id="bg"><option value="none">空白</option><option value="grid">方格</option><option value="line">橫線</option><option value="tian">田字格</option><option value="dot">點陣</option></select>
+    <button class="tb2" id="undo" title="復原">↶</button><button class="tb2" id="clear" title="清除">🗑️</button><button class="tb2" id="png" title="存成圖片">💾</button>
+  </div>
+  <div class="cvw" id="wrap"><canvas id="bgc"></canvas><canvas id="cv"></canvas></div>
+</main>
+<script>
+TK.init({ id: '31', noData: false, help: '・用滑鼠、觸控筆或手指書寫；螢光筆是半透明。<br>・背景可選方格、橫線、田字格（寫國字）、點陣（畫圖形）。<br>・↶ 復原上一筆；💾 把畫面存成 PNG 圖片。<br>・筆跡不會自動保存，要保留請存成圖片。' });
+const COLS = ['#4A4A4A', '#F06A6A', '#FF8FAB', '#FFB74D', '#F5C400', '#5CC596', '#4AA3DF', '#8E6BD8', '#FFFFFF'];
+const S = TK.state({ col: '#4A4A4A', tool: 'pen', size: '6', bg: 'grid' });
+const cv = TK.$('#cv'), x = cv.getContext('2d'), bgc = TK.$('#bgc'), bx = bgc.getContext('2d');
+let strokes = [], cur = null, W, H;
+TK.$('#sws').innerHTML = COLS.map(c => `<span class="sw" data-c="${c}" style="background:${c};display:inline-block;vertical-align:middle;margin-right:4px"></span>`).join('');
+function ui() { TK.$$('.sw').forEach(s => s.classList.toggle('on', s.dataset.c === S.col)); TK.$$('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === S.tool)); TK.$('#size').value = S.size; TK.$('#bg').value = S.bg; }
+function resize() { const r = TK.$('#wrap').getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; H = r.height;
+  [cv, bgc].forEach(c => { c.width = W * d; c.height = H * d; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0); }); drawBg(); redraw(); }
+function drawBg() { bx.clearRect(0, 0, W, H); bx.strokeStyle = '#E8D9DE'; bx.fillStyle = '#D9C5CC'; bx.lineWidth = 1.5;
+  if (S.bg === 'grid') { for (let i = 0; i < W; i += 40) line(i, 0, i, H); for (let j = 0; j < H; j += 40) line(0, j, W, j); }
+  if (S.bg === 'line') { for (let j = 70; j < H; j += 70) line(0, j, W, j); }
+  if (S.bg === 'dot') { for (let i = 40; i < W; i += 40) for (let j = 40; j < H; j += 40) { bx.beginPath(); bx.arc(i, j, 3, 0, 7); bx.fill(); } }
+  if (S.bg === 'tian') { const s = 160; for (let i = 20; i + s < W; i += s + 20) for (let j = 20; j + s < H; j += s + 20) { bx.strokeStyle = '#F06A6A'; bx.lineWidth = 2.5; bx.strokeRect(i, j, s, s); bx.setLineDash([8, 8]); bx.lineWidth = 1.5; line(i + s / 2, j, i + s / 2, j + s); line(i, j + s / 2, i + s, j + s / 2); bx.setLineDash([]); } }
+}
+function line(a, b, c, d) { bx.beginPath(); bx.moveTo(a, b); bx.lineTo(c, d); bx.stroke(); }
+function paint(s) { if (s.p.length < 1) return; x.save(); x.lineCap = x.lineJoin = 'round';
+  if (s.t === 'er') { x.globalCompositeOperation = 'destination-out'; x.lineWidth = s.w * 4; } else { x.globalAlpha = s.t === 'hl' ? .35 : 1; x.lineWidth = s.t === 'hl' ? s.w * 3 : s.w; }
+  x.strokeStyle = s.c; x.beginPath(); x.moveTo(s.p[0][0], s.p[0][1]); s.p.forEach(p => x.lineTo(p[0], p[1])); if (s.p.length === 1) x.lineTo(s.p[0][0] + .1, s.p[0][1]); x.stroke(); x.restore(); }
+function redraw() { x.clearRect(0, 0, W, H); strokes.forEach(paint); if (cur) paint(cur); }
+const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); cur = { t: S.tool, c: S.col, w: +S.size, p: [pos(e)] }; redraw(); });
+cv.addEventListener('pointermove', e => { if (!cur) return; cur.p.push(pos(e)); redraw(); });
+const end = () => { if (cur) { strokes.push(cur); cur = null; window.strokeCount = strokes.length; } };
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+TK.$('#sws').onclick = e => { const s = e.target.closest('[data-c]'); if (s) { S.col = s.dataset.c; if (S.tool === 'er') S.tool = 'pen'; TK.save(); ui(); } };
+TK.$$('[data-t]').forEach(b => b.onclick = () => { S.tool = b.dataset.t; TK.save(); ui(); });
+TK.$('#size').onchange = e => { S.size = e.target.value; TK.save(); };
+TK.$('#bg').onchange = e => { S.bg = e.target.value; TK.save(); drawBg(); };
+TK.$('#undo').onclick = () => { strokes.pop(); redraw(); window.strokeCount = strokes.length; };
+TK.$('#clear').onclick = async () => { if (!strokes.length || await TK.confirm('清除整個白板？')) { strokes = []; redraw(); } };
+TK.$('#png').onclick = () => { const c = TK.el('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bgc, 0, 0); g.drawImage(cv, 0, 0);
+  const a = TK.el('a', { href: c.toDataURL('image/png'), download: '白板_' + TK.today() + '.png' }); a.click(); };
+addEventListener('resize', resize); ui(); resize();
+</script>
+</body>
+</html>

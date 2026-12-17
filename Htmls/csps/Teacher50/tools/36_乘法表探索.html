@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}}
+.mt{display:grid;gap:4px}
+.mt div{width:clamp(40px,5.6vh,66px);height:clamp(40px,5.6vh,66px);display:flex;align-items:center;justify-content:center;border-radius:12px;background:#fff;font-size:clamp(17px,2.4vh,26px);font-weight:800;cursor:pointer;border:2px solid #FBE7EC}
+.mt .h{background:var(--pink2);cursor:default}
+.mt .r{background:#FFF3C4}.mt .c{background:#FFE08A;color:#D84F6B;transform:scale(1.12);border-color:#FFB74D}
+.mt.hidev div:not(.h):not(.c){color:transparent}
+.eq{font-size:clamp(46px,5vw,84px);font-weight:900;text-align:center}
+.dots{display:grid;gap:6px;justify-content:center;margin:10px auto}
+.dots i{width:clamp(14px,2vw,26px);height:clamp(14px,2vw,26px);border-radius:50%;background:#FF8FAB;display:block}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div><div class="mt" id="mt"></div>
+    <div class="row" style="margin-top:8px"><select class="inp" id="sz"><option value="9">9×9</option><option value="10">10×10</option><option value="12">12×12</option></select><label><input type="checkbox" id="hv"> 隱藏答案</label></div></div>
+  <div class="card center">
+    <div class="eq" id="eq">點左邊的格子</div>
+    <div class="dots" id="dots"></div>
+    <div class="muted" id="say"></div>
+    <div class="row"><button class="btn o" id="q">🎲 隨機出題</button><button class="btn g" id="ans">👀 看答案</button></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '36', help: '・點乘法表的格子，右邊會顯示算式與點陣圖（幾排、每排幾個），幫助理解乘法的意思。<br>・勾「隱藏答案」後，表格只剩題目，學生來猜。<br>・「隨機出題」快速口算，「看答案」核對。' });
+const S = TK.state({ sz: 9, hv: false });
+let cur = null, reveal = true;
+const ZH = '零一二三四五六七八九';
+const say = (a, b, c) => a <= 9 && b <= 9 ? `${ZH[a]}${ZH[b]}${c < 10 ? '得' : ''}${c >= 10 ? (Math.floor(c / 10) > 1 ? ZH[Math.floor(c / 10)] : '') + '十' + (c % 10 ? ZH[c % 10] : '') : ZH[c]}` : '';
+function render() {
+  const n = S.sz; TK.$('#sz').value = n; TK.$('#hv').checked = S.hv;
+  const mt = TK.$('#mt'); mt.style.gridTemplateColumns = `repeat(${n + 1},auto)`; mt.classList.toggle('hidev', S.hv);
+  let h = '<div class="h">×</div>'; for (let b = 1; b <= n; b++) h += `<div class="h">${b}</div>`;
+  for (let a = 1; a <= n; a++) { h += `<div class="h">${a}</div>`; for (let b = 1; b <= n; b++) { const c = cur && cur[0] === a && cur[1] === b, r = cur && ((a === cur[0] && b < cur[1]) || (b === cur[1] && a < cur[0]));
+    h += `<div data-a="${a}" data-b="${b}" class="${c ? 'c' : r ? 'r' : ''}">${a * b}</div>`; } }
+  mt.innerHTML = h;
+  if (cur) { const [a, b] = cur; TK.$('#eq').textContent = `${a} × ${b} = ${reveal ? a * b : '?'}`; TK.$('#say').textContent = reveal ? say(a, b, a * b) + `　（${a} 排，每排 ${b} 個）` : `${a} 排，每排 ${b} 個`;
+    const d = TK.$('#dots'); d.style.gridTemplateColumns = `repeat(${b},auto)`; d.innerHTML = '<i></i>'.repeat(a * b); }
+}
+TK.$('#mt').onclick = e => { const c = e.target.closest('[data-a]'); if (!c) return; cur = [+c.dataset.a, +c.dataset.b]; reveal = !S.hv; render(); TK.tick(); };
+TK.$('#q').onclick = () => { cur = [TK.rand(S.sz - 1) + 2, TK.rand(S.sz - 1) + 2]; reveal = false; render(); };
+TK.$('#ans').onclick = () => { if (cur) { reveal = true; render(); TK.ding(); } };
+TK.$('#sz').onchange = e => { S.sz = +e.target.value; cur = null; TK.save(); render(); };
+TK.$('#hv').onchange = e => { S.hv = e.target.checked; TK.save(); render(); };
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.top{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.team{border-radius:30px;padding:6px 18px;font-size:24px;font-weight:800;border:4px solid transparent;background:#fff}
+.team.on{border-color:#5D4037;transform:scale(1.08)}
+.board{display:grid;gap:12px}
+.cd{aspect-ratio:4/3;perspective:800px;cursor:pointer}
+.cd .in{position:relative;width:100%;height:100%;transition:transform .45s;transform-style:preserve-3d}
+.cd.up .in,.cd.ok .in{transform:rotateY(180deg)}
+.cd .f,.cd .b{position:absolute;inset:0;backface-visibility:hidden;border-radius:20px;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font-weight:900;border:4px solid #fff;box-shadow:var(--shadow)}
+.cd .f{background:linear-gradient(135deg,#FF8FAB,#FFB74D);color:#fff;font-size:44px}
+.cd .b{background:#fff;transform:rotateY(180deg);font-size:clamp(20px,2.4vw,40px);color:#5D4037;border-color:var(--line)}
+.cd.ok .b{background:#DFF7EC;border-color:#7ED9B0}
+</style></head><body>
+<main class="tk-main">
+  <div class="top"><div class="row" id="teams"></div><span class="grow"></span>
+    <select class="inp" id="nt"><option value="1">個人練習</option><option value="2">2 隊</option><option value="3">3 隊</option><option value="4">4 隊</option></select>
+    <button class="btn sm o" id="edit">✏️ 編輯配對</button><button class="btn sm g" id="new">🔀 新遊戲</button></div>
+  <div class="board" id="board"></div>
+</main>
+<script>
+TK.init({ id: '23', help: '・一行一組配對，用「=」分開兩張卡（例：apple=蘋果、3×4=12）。只寫一個詞就是兩張一樣的卡。<br>・翻到一對就得分且同一隊繼續；沒配對則換下一隊。<br>・建議 6～12 組配對。' });
+const TC = ['#FFD6E0', '#E3F2FD', '#DFF7EC', '#FFF3C4'];
+const S = TK.state({ pairs: ['🍎=apple', '🍌=banana', '🐱=cat', '🐶=dog', '🌞=sun', '🌙=moon', '⭐=star', '🌧️=rain'], nt: 2 });
+let cards = [], open = [], turn = 0, score = [], lock = false;
+function newGame() {
+  cards = []; S.pairs.forEach((p, i) => { const [a, b] = p.split(/[=＝]/); cards.push({ t: a.trim(), p: i }, { t: (b == null ? a : b).trim(), p: i }); });
+  cards = TK.shuffle(cards); open = []; turn = 0; score = Array(S.nt).fill(0); lock = false; render();
+}
+function render() {
+  TK.$('#nt').value = S.nt;
+  TK.$('#teams').innerHTML = score.map((s, i) => `<span class="team ${i === turn && S.nt > 1 ? 'on' : ''}" style="background:${TC[i]}">${S.nt > 1 ? '第' + (i + 1) + '隊' : '配對'}：${s}</span>`).join('');
+  const n = cards.length, cols = Math.ceil(Math.sqrt(n * 1.6)); TK.$('#board').style.gridTemplateColumns = `repeat(${cols},1fr)`;
+  TK.$('#board').innerHTML = cards.map((c, i) => `<div class="cd ${c.ok ? 'ok' : open.includes(i) ? 'up' : ''}" data-i="${i}"><div class="in"><div class="f">?</div><div class="b">${TK.esc(c.t)}</div></div></div>`).join('');
+}
+TK.$('#board').onclick = e => {
+  const c = e.target.closest('[data-i]'); if (!c || lock) return; const i = +c.dataset.i; if (cards[i].ok || open.includes(i)) return;
+  open.push(i); TK.tick(); render();
+  if (open.length === 2) { lock = true; const [a, b] = open;
+    setTimeout(() => { if (cards[a].p === cards[b].p) { cards[a].ok = cards[b].ok = true; score[turn]++; TK.ding(); } else { turn = (turn + 1) % S.nt; TK.buzz(); }
+      open = []; lock = false; render();
+      if (cards.every(c => c.ok)) { TK.confetti(); const m = Math.max(...score); TK.toast(S.nt > 1 ? '🏆 ' + score.map((s, i) => s === m ? '第' + (i + 1) + '隊' : '').filter(Boolean).join('、') + ' 獲勝！' : '全部配對完成！'); } }, 900); }
+};
+TK.$('#nt').onchange = e => { S.nt = +e.target.value; TK.save(); newGame(); };
+TK.$('#new').onclick = newGame;
+TK.$('#edit').onclick = async () => { const v = await TK.ask('一行一組配對，用 = 分開', S.pairs.join('\n'), true); if (v != null && TK.lines(v).length >= 2) { S.pairs = TK.lines(v).slice(0, 18); TK.save(); newGame(); } };
+newGame();
+</script>
+</body>
+</html>

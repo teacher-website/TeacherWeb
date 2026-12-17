@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.pz{position:relative;width:min(92vw,calc((100vh - 200px) * 1.5));aspect-ratio:3/2;border-radius:26px;overflow:hidden;border:6px solid #fff;box-shadow:var(--shadow);background:#fff}
+.pz .ans{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(60px,10vw,180px);font-weight:900;text-align:center;background:linear-gradient(135deg,#FFF3C4,#FFD6E0);background-size:cover;background-position:center}
+.pz .grid{position:absolute;inset:0;display:grid}
+.tile{border:none;box-shadow:inset 0 0 0 3px #fff;display:flex;align-items:center;justify-content:center;font-size:clamp(28px,3.5vw,52px);font-weight:900;color:#fff;cursor:pointer;transition:transform .45s,opacity .45s;text-shadow:0 2px 0 rgba(0,0,0,.15)}
+.tile.open{transform:rotateY(90deg) scale(.6);opacity:0;pointer-events:none}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="pz"><div class="ans" id="ans"></div><div class="grid" id="grid"></div></div>
+  <div class="row">
+    <span>格數</span><select class="inp" id="sz"><option value="3">3×2</option><option value="4">4×3</option><option value="5">5×4</option><option value="6">6×4</option></select>
+    <button class="btn sm o" id="txt">✏️ 謎底文字</button><button class="btn sm b" id="img">🖼️ 謎底圖片</button>
+    <button class="btn sm g" id="rnd">🎲 隨機翻一格</button><button class="btn sm p" id="all">全部揭開</button><button class="btn sm w" id="cover">重新蓋上</button>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '26', help: '・謎底可以是文字（emoji 也可以）或一張圖片（會縮小後存在這台電腦）。<br>・答對一題就點一格翻開，看誰最先猜出底下是什麼。<br>・「重新蓋上」會把格子全部蓋回去。' });
+const COL = ['#FF8FAB', '#FFB74D', '#7ED9B0', '#7EC8F5', '#C3A6F5', '#F7A1A1'];
+const S = TK.state({ text: '🐘 大象', img: '', sz: '4', open: [] });
+const dims = () => ({ 3: [3, 2], 4: [4, 3], 5: [5, 4], 6: [6, 4] })[S.sz];
+function render() {
+  const [c, r] = dims(), a = TK.$('#ans'); TK.$('#sz').value = S.sz;
+  a.style.backgroundImage = S.img ? `url(${S.img})` : ''; a.textContent = S.img ? '' : S.text;
+  const g = TK.$('#grid'); g.style.gridTemplateColumns = `repeat(${c},1fr)`; g.style.gridTemplateRows = `repeat(${r},1fr)`;
+  g.innerHTML = Array.from({ length: c * r }, (_, i) => `<div class="tile ${S.open.includes(i) ? 'open' : ''}" data-i="${i}" style="background:${COL[(i + Math.floor(i / c)) % 6]}">${i + 1}</div>`).join('');
+}
+const flip = i => { if (S.open.includes(i)) return; S.open.push(i); TK.save(); TK.$(`[data-i="${i}"]`).classList.add('open'); TK.ding(); };
+TK.$('#grid').onclick = e => { const t = e.target.closest('[data-i]'); if (t) flip(+t.dataset.i); };
+TK.$('#rnd').onclick = () => { const [c, r] = dims(); const left = Array.from({ length: c * r }, (_, i) => i).filter(i => !S.open.includes(i)); if (left.length) flip(left[TK.rand(left.length)]); };
+TK.$('#all').onclick = () => { const [c, r] = dims(); S.open = Array.from({ length: c * r }, (_, i) => i); TK.save(); render(); TK.confetti(); };
+TK.$('#cover').onclick = () => { S.open = []; TK.save(); render(); };
+TK.$('#sz').onchange = e => { S.sz = e.target.value; S.open = []; TK.save(); render(); };
+TK.$('#txt').onclick = async () => { const v = await TK.ask('謎底文字', S.text); if (v) { S.text = v; S.img = ''; S.open = []; TK.save(); render(); } };
+TK.$('#img').onclick = () => { const i = TK.el('input', { type: 'file', accept: 'image/*' });
+  i.onchange = () => { const f = i.files[0]; if (!f) return; const im = new Image(); im.onload = () => { const k = Math.min(1, 1200 / Math.max(im.width, im.height)), c = TK.el('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); S.img = c.toDataURL('image/jpeg', .82); S.open = []; TK.save(); render(); URL.revokeObjectURL(im.src); }; im.src = URL.createObjectURL(f); };
+  i.click(); };
+render();
+</script>
+</body>
+</html>

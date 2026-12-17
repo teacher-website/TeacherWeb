@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.tbw{overflow:auto;max-height:calc(100vh - 190px);border-radius:16px}
+table.tb td,table.tb th{text-align:center;font-size:19px;white-space:nowrap}
+table.tb th{position:sticky;top:0;z-index:2}
+table.tb td.nm{text-align:left;font-weight:800;position:sticky;left:0;background:#fff}
+.lvb{border:2px solid var(--line);border-radius:12px;background:#fff;padding:4px 8px;cursor:pointer;min-width:64px;font-size:18px}
+.l0{background:#B6EBD0}.l1{background:#A8DAF5}.l2{background:#FFE08A}.l3{background:#FFCC99}
+.tot{font-size:24px;font-weight:900;color:#D84F6B}
+</style></head><body>
+<main class="tk-main">
+  <div class="row" style="margin-bottom:10px"><b style="font-size:28px;cursor:pointer" id="title"></b><span class="grow"></span><button class="btn sm o" id="edit">✏️ 編輯規準</button><button class="btn sm b" id="csv">⬇️ 匯出 CSV</button><button class="btn sm w" id="clr">清除分數</button></div>
+  <p class="muted" style="margin:0 0 8px">點格子循環切換等級；總分＝各向度（等級分數 × 權重）加總，換算成 100 分。</p>
+  <div class="tbw"><table class="tb" id="tb"></table></div>
+</main>
+<script>
+TK.init({ id: '45', roster: true, onRoster: () => render(), help: '・「編輯規準」設定向度（名稱與權重）和等級（名稱與分數）。<br>・在表格上點格子切換等級：未評→優→良→可→待加強→未評。<br>・總分自動換算成百分制，可匯出 CSV 到成績系統。' });
+const S = TK.state({ title: '海報報告評分', crit: [['內容正確', 3], ['表達清楚', 2], ['版面美觀', 2], ['合作態度', 1]], lv: [['優', 4], ['良', 3], ['可', 2], ['待加強', 1]], sc: {} });
+const k = s => TK.rosterData().cur + '|' + s.no;
+function total(row) { let got = 0, max = 0; S.crit.forEach((c, j) => { max += c[1] * S.lv[0][1]; const v = row && row[j]; if (v != null) got += c[1] * S.lv[v][1]; }); return max ? Math.round(got / max * 100) : 0; }
+function render() {
+  TK.$('#title').textContent = '📋 ' + S.title;
+  TK.$('#tb').innerHTML = `<tr><th>學生</th>${S.crit.map(c => `<th>${TK.esc(c[0])}<br><small>×${c[1]}</small></th>`).join('')}<th>總分</th></tr>` +
+    TK.roster().map(s => { const row = S.sc[k(s)] || {}; const done = S.crit.every((c, j) => row[j] != null);
+      return `<tr><td class="nm">${TK.esc(TK.label(s))}</td>${S.crit.map((c, j) => { const v = row[j]; return `<td><button class="lvb ${v != null ? 'l' + v : ''}" data-k="${k(s)}" data-j="${j}">${v != null ? TK.esc(S.lv[v][0]) : '—'}</button></td>`; }).join('')}<td class="tot">${Object.keys(row).length ? total(row) + (done ? '' : '…') : ''}</td></tr>`; }).join('');
+}
+TK.$('#tb').onclick = e => { const b = e.target.closest('[data-j]'); if (!b) return; const row = S.sc[b.dataset.k] = S.sc[b.dataset.k] || {}, j = +b.dataset.j; const v = row[j];
+  const nv = v == null ? 0 : v + 1 < S.lv.length ? v + 1 : null; if (nv == null) delete row[j]; else row[j] = nv; TK.save(); render(); TK.tick(); };
+TK.$('#edit').onclick = () => {
+  const dlg = TK.dialog('✏️ 評分規準', `<b>標題</b><input class="inp" id="et" style="width:100%"><b>向度（一行一個：名稱|權重）</b><textarea class="inp" id="ec" rows="5"></textarea><b>等級（由高到低，一行一個：名稱|分數）</b><textarea class="inp" id="el" rows="4"></textarea>
+    <p class="muted">修改向度或等級會清除已評的分數。</p><div class="row"><button class="btn" id="ok">儲存</button><button class="btn w" onclick="TK.closeDialog()">取消</button></div>`);
+  TK.$('#et', dlg).value = S.title; TK.$('#ec', dlg).value = S.crit.map(c => c.join('|')).join('\n'); TK.$('#el', dlg).value = S.lv.map(c => c.join('|')).join('\n');
+  TK.$('#ok', dlg).onclick = () => { const pc = t => TK.lines(t).map(l => { const [a, b] = l.split('|'); return [a.trim(), +b || 1]; });
+    const c = pc(TK.$('#ec', dlg).value), l = pc(TK.$('#el', dlg).value); if (!c.length || l.length < 2) return TK.toast('至少要一個向度、兩個等級');
+    if (JSON.stringify(c) !== JSON.stringify(S.crit) || JSON.stringify(l) !== JSON.stringify(S.lv)) S.sc = {};
+    S.title = TK.$('#et', dlg).value || S.title; S.crit = c; S.lv = l; TK.save(); TK.closeDialog(); render(); };
+};
+TK.$('#csv').onclick = () => TK.csv(S.title + '_' + TK.today() + '.csv', [['座號', '姓名', ...S.crit.map(c => c[0]), '總分'], ...TK.roster().map(s => { const row = S.sc[k(s)] || {}; return [s.no, s.name, ...S.crit.map((c, j) => row[j] != null ? S.lv[row[j]][0] : ''), Object.keys(row).length ? total(row) : '']; })]);
+TK.$('#clr').onclick = async () => { if (await TK.confirm('清除所有學生的分數？')) { S.sc = {}; TK.save(); render(); } };
+TK.$('#title').onclick = () => TK.$('#edit').click();
+render();
+</script>
+</body>
+</html>

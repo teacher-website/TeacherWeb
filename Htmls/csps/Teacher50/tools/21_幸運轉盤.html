@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 360px;gap:16px;height:100%}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.wh{position:relative;display:flex;align-items:center;justify-content:center}
+.wh canvas{width:min(100%,calc(100vh - 120px));aspect-ratio:1;cursor:pointer}
+.wh .ptr{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:60px;line-height:1;filter:drop-shadow(0 3px 2px rgba(0,0,0,.2))}
+.res{font-size:clamp(36px,4vw,60px);font-weight:900;text-align:center;color:#D84F6B;min-height:80px}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="wh"><canvas id="cv" width="900" height="900"></canvas><div class="ptr">🔻</div></div>
+  <div class="col">
+    <div class="card"><div class="res" id="res">點轉盤開始</div></div>
+    <button class="btn big g" id="spin">🎡 轉！</button>
+    <label><input type="checkbox" id="rm"> 轉到的項目移除（不重複）</label>
+    <b>選項（一行一個）</b>
+    <textarea class="inp" id="opts" rows="8"></textarea>
+    <div class="row"><button class="btn sm o" id="use">👥 用班級名單</button><button class="btn sm w" id="restore">↺ 還原移除的</button></div>
+    <div class="muted" id="hist"></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '21', roster: true, help: '・在右邊輸入選項（一行一個），或按「用班級名單」。<br>・點轉盤或按「轉！」開始，空白鍵也可以。<br>・勾選「移除」後，轉到的項目會暫時拿掉，按「還原」放回來。' });
+const COLS = ['#FF8FAB', '#FFB74D', '#7ED9B0', '#7EC8F5', '#C3A6F5', '#FFE08A', '#F7A1A1', '#8FD3C8'];
+const S = TK.state({ opts: ['唱一首歌', '說一個笑話', '做 10 下開合跳', '分享今天的好事', '跳過', '再轉一次'], removed: [], rm: false, hist: [] });
+const cv = TK.$('#cv'), x = cv.getContext('2d');
+let ang = 0, spinning = false;
+const live = () => S.opts.filter(o => !S.removed.includes(o));
+function draw() {
+  const L = live(), n = L.length || 1, R = 440, c = 450; x.clearRect(0, 0, 900, 900);
+  for (let i = 0; i < n; i++) {
+    const a0 = ang + i * 2 * Math.PI / n, a1 = a0 + 2 * Math.PI / n;
+    x.beginPath(); x.moveTo(c, c); x.arc(c, c, R, a0, a1); x.closePath(); x.fillStyle = L.length ? COLS[i % COLS.length] : '#eee'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.stroke();
+    x.save(); x.translate(c, c); x.rotate(a0 + Math.PI / n); x.textAlign = 'right'; x.fillStyle = '#4A4A4A';
+    const fs = Math.max(18, Math.min(46, 900 / n)); x.font = `bold ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+    let t = L[i] || '沒有選項'; if (t.length > 10) t = t.slice(0, 9) + '…'; x.fillText(t, R - 24, fs / 3); x.restore();
+  }
+  x.beginPath(); x.arc(c, c, 60, 0, 7); x.fillStyle = '#fff'; x.fill(); x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#FF8FAB'; x.fillText('GO', c, c + 18);
+}
+function spin() {
+  const L = live(); if (spinning || !L.length) return; spinning = true; TK.$('#res').textContent = '……';
+  const start = ang, target = start + 2 * Math.PI * (6 + Math.random() * 3), T = 4200, t0 = performance.now(); let lastSeg = -1;
+  (function f(now) {
+    const p = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - p, 4); ang = start + (target - start) * e; draw();
+    const seg = Math.floor(((-Math.PI / 2 - ang) % (2 * Math.PI) + 4 * Math.PI) % (2 * Math.PI) / (2 * Math.PI / L.length)); if (seg !== lastSeg) { lastSeg = seg; TK.tick(); }
+    if (p < 1) return requestAnimationFrame(f);
+    spinning = false; const won = L[seg]; TK.$('#res').textContent = '🎉 ' + won; TK.$('#res').classList.remove('pop'); void TK.$('#res').offsetWidth; TK.$('#res').classList.add('pop'); TK.ding(); TK.confetti(80);
+    S.hist.unshift(won); S.hist = S.hist.slice(0, 10); if (S.rm) S.removed.push(won); TK.save(); window.lastResult = won; setTimeout(draw, S.rm ? 1200 : 0); showHist();
+  })(t0);
+}
+const showHist = () => TK.$('#hist').textContent = S.hist.length ? '最近：' + S.hist.join('、') : '';
+TK.$('#opts').value = S.opts.join('\n'); TK.$('#rm').checked = S.rm;
+TK.$('#opts').oninput = e => { S.opts = TK.lines(e.target.value); S.removed = S.removed.filter(o => S.opts.includes(o)); TK.save(); draw(); };
+TK.$('#rm').onchange = e => { S.rm = e.target.checked; TK.save(); };
+TK.$('#use').onclick = () => { S.opts = TK.roster().map(TK.label); S.removed = []; TK.$('#opts').value = S.opts.join('\n'); TK.save(); draw(); };
+TK.$('#restore').onclick = () => { S.removed = []; TK.save(); draw(); };
+TK.$('#spin').onclick = spin; cv.onclick = spin;
+document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); spin(); } });
+draw(); showHist();
+</script>
+</body>
+</html>

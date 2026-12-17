@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教師互動教具</title>
+<link rel="stylesheet" href="../assets/common.css">
+<script src="../assets/tools.js"></script>
+<script src="../assets/common.js"></script>
+<style>
+.wrap{display:grid;grid-template-columns:1fr 360px;gap:16px;height:100%}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+canvas{width:100%;height:100%;max-height:calc(100vh - 110px);display:block}
+.reward{font-size:30px;font-weight:900;text-align:center;cursor:pointer}
+</style></head><body>
+<main class="tk-main">
+<div class="wrap">
+  <div class="card center" style="padding:8px"><canvas id="cv" width="700" height="760"></canvas></div>
+  <div class="col">
+    <div class="card"><div class="muted">裝滿就可以得到：（點一下修改）</div><div class="reward" id="rw"></div></div>
+    <div class="card center"><div class="big" id="num"></div><div class="muted">目標 <b id="goalv"></b> 顆</div></div>
+    <div class="row" style="justify-content:center"><button class="btn big g" id="a1">＋1</button><button class="btn big o" id="a5">＋5</button><button class="btn big w" id="m1">－1</button></div>
+    <div class="row card"><span>目標</span><input class="inp" type="number" id="goal" style="width:110px" min="10" max="300"><button class="btn sm r" id="rs">倒空重來</button></div>
+    <div class="muted" id="done"></div>
+  </div>
+</div>
+</main>
+<script>
+TK.init({ id: '07', help: '・全班表現好就加彈珠（可以是準時、安靜、合作…），裝滿就兌現獎勵。<br>・點獎勵文字可修改內容。<br>・倒空重來時會記錄已達成次數。' });
+const S = TK.state({ n: 0, goal: 50, reward: '🎉 全班看一部影片', done: 0 });
+const cv = TK.$('#cv'), x = cv.getContext('2d');
+const COLS = ['#FF8FAB', '#7EC8F5', '#7ED9B0', '#FFB74D', '#C3A6F5', '#FFE08A', '#F06A6A'];
+function rnd(i) { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); }
+function draw(anim) {
+  const W = cv.width, H = cv.height; x.clearRect(0, 0, W, H);
+  const jx = 110, jy = 120, jw = W - 220, jh = H - 170;
+  // 罐子
+  x.fillStyle = '#F4FBFF'; x.strokeStyle = '#9ED3F0'; x.lineWidth = 10;
+  x.beginPath(); x.roundRect(jx, jy, jw, jh, 50); x.fill(); x.stroke();
+  x.fillStyle = '#FFB74D'; x.beginPath(); x.roundRect(jx + 30, jy - 60, jw - 60, 60, 18); x.fill();
+  // 彈珠：依目標決定大小，由下往上排
+  const area = jw * jh * .78, r = Math.max(9, Math.min(34, Math.sqrt(area / S.goal / Math.PI) * .9));
+  const cols = Math.floor((jw - 30) / (r * 2)), shown = Math.min(S.n, S.goal);
+  for (let i = 0; i < shown; i++) {
+    const row = Math.floor(i / cols), c = i % cols;
+    const cx = jx + 15 + r + c * r * 2 + (row % 2 ? r * .5 : 0) + (rnd(i) - .5) * 4, cy = jy + jh - 15 - r - row * r * 1.75;
+    if (cy < jy + r) break;
+    const g = x.createRadialGradient(cx - r / 3, cy - r / 3, r / 5, cx, cy, r);
+    g.addColorStop(0, '#fff'); g.addColorStop(.35, COLS[i % 7]); g.addColorStop(1, COLS[i % 7]);
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r * .95, 0, 7); x.fill();
+  }
+  // 目標線
+  x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(jx + 20, jy + 20, 26, jh - 40);
+  TK.$('#num').textContent = S.n + ' 顆'; TK.$('#goalv').textContent = S.goal; TK.$('#goal').value = S.goal;
+  TK.$('#rw').textContent = S.reward; TK.$('#done').textContent = S.done ? '已經達成 ' + S.done + ' 次目標 🎉' : '';
+}
+function add(v) { const before = S.n; S.n = Math.max(0, S.n + v); TK.save(); draw(); v > 0 ? TK.beep(1000 + TK.rand(400), .1) : TK.buzz();
+  if (before < S.goal && S.n >= S.goal) { TK.confetti(200); TK.alarm(); TK.toast('🎉 裝滿了！' + S.reward); } }
+TK.$('#a1').onclick = () => add(1); TK.$('#a5').onclick = () => add(5); TK.$('#m1').onclick = () => add(-1);
+TK.$('#goal').onchange = e => { S.goal = Math.min(300, Math.max(10, +e.target.value || 50)); TK.save(); draw(); };
+TK.$('#rw').onclick = async () => { const v = await TK.ask('裝滿的獎勵', S.reward); if (v) { S.reward = v; TK.save(); draw(); } };
+TK.$('#rs').onclick = async () => { if (await TK.confirm('倒空彈珠重新開始？')) { if (S.n >= S.goal) S.done++; S.n = 0; TK.save(); draw(); } };
+draw();
+</script>
+</body>
+</html>
