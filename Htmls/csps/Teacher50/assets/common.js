@@ -346,62 +346,256 @@
     }
     return out;
   };
-  /* 表格（CSV 或工作表的列）→ 名單行「座號 姓名」。
-     標題列在前 5 列內找「姓名」「座號」；沒有標題時，第一個 1～3 位數字欄當座號、最後一個文字欄（不是男／女）當姓名。 */
-  TK.rowsToRoster = rows => {
+  /* 表格（CSV 或工作表的列）→ {lines:名單行「座號 姓名」, groups:[每一行的組別文字]}。
+     標題列在前 5 列內找「姓名」「座號」「組別」；沒有標題時，第一個 1～3 位數字欄當座號、最後一個文字欄（不是男／女）當姓名（沒有組別）。 */
+  const NAME_H = /姓名|名字|^name$/i, SEAT_H = /座號|號碼|座次|^no\.?$|^number$/i, GROUP_H = /^(組別|分組|小組|組|組名|組號|group|team)$/i, ROLE_H = /^(角色|組內角色|職務|工作|role)$/i;
+  TK.tableToClass = rows => {
     rows = rows.map(r => (r || []).map(c => String(c == null ? '' : c).trim())).filter(r => r.some(Boolean));
-    let h = rows.slice(0, 5).findIndex(r => r.some(c => /姓名|名字|^name$/i.test(c)));
-    if (h < 0) h = rows.slice(0, 5).findIndex(r => r.some(c => /座號|號碼|座次|^no\.?$|^number$/i.test(c)));
+    let h = rows.slice(0, 5).findIndex(r => r.some(c => NAME_H.test(c)));
+    if (h < 0) h = rows.slice(0, 5).findIndex(r => r.some(c => SEAT_H.test(c)));
     const head = h >= 0 ? rows[h] : [];
-    const nc = head.findIndex(c => /姓名|名字|^name$/i.test(c)), sc = head.findIndex(c => /座號|號碼|座次|^no\.?$|^number$/i.test(c));
-    return rows.slice(h + 1).map(r => {
+    const nc = head.findIndex(c => NAME_H.test(c)), sc = head.findIndex(c => SEAT_H.test(c)), gc = head.findIndex(c => GROUP_H.test(c)), rc = head.findIndex(c => ROLE_H.test(c));
+    const lines = [], groups = [], roles = [];
+    rows.slice(h + 1).forEach(r => {
       let no = sc >= 0 ? r[sc] : r.find(c => /^\d{1,3}(\.0+)?$/.test(c));
       no = no && /^\d+(\.0+)?$/.test(no) ? String(parseInt(no, 10)) : '';
       const name = nc >= 0 ? r[nc] : r.filter(c => c && !/^\d+(\.\d+)?$/.test(c) && !/^[男女]$/.test(c)).pop();
-      return ((no ? no + ' ' : '') + (name || '')).trim();
-    }).filter(Boolean);
+      const line = ((no ? no + ' ' : '') + (name || '')).trim(); if (!line) return;
+      lines.push(line); groups.push(gc >= 0 ? (r[gc] || '').replace(/\.0+$/, '') : ''); roles.push(rc >= 0 ? (r[rc] || '') : '');
+    });
+    return { lines, groups, roles, hasGroup: gc >= 0, hasRole: rc >= 0 };
   };
-  /* 匯入 Excel：每個工作表＝一個班級（工作表名稱＝班級名稱）。先列出來讓老師勾選，done() 在匯入後呼叫。 */
-  TK.importXlsxClasses = async done => {
+  TK.rowsToRoster = rows => TK.tableToClass(rows).lines;
+  /* 每一行的組別文字 → 班級分組 {n, names, of:{座號:第幾組}}；「1」「第1組」「1組」都當第 1 組，其他文字（紅隊…）照出現順序。最多 12 組。 */
+  /* 每一行對應的座號（和 parseRoster 同樣的規則；重複座號＝null） */
+  const seatNos = lines => { const nos = []; let last = 0; const seen = new Set();
+    lines.forEach(l => { const m = String(l).match(SEAT_RE); const no = m ? +m[1] : last + 1; last = no; nos.push(no >= 1 && !seen.has(no) ? (seen.add(no), no) : null); }); return nos; };
+  /* 角色文字 → 小組角色分配用的「圖示 名稱」：「組長」→「👑 組長」（照角色清單）；不在清單裡的加 🙂；本來就有圖示的照用 */
+  TK.DEFAULT_ROLES = ['👑 組長', '✍️ 記錄員', '🎤 報告員', '⏱️ 計時員', '📦 材料長', '👍 鼓勵員'];
+  TK.roleText = r => String(r || '').replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();   // 「👑 組長」→「組長」
+  TK.normRole = (v, known) => {
+    v = String(v || '').trim(); if (!v) return ''; const t = TK.roleText(v); if (!t) return '';
+    const hit = (known || []).concat(TK.DEFAULT_ROLES, ['🙂 組員']).find(k => TK.roleText(k) === t);
+    return hit || (t !== v ? v : '🙂 ' + t);
+  };
+  TK.rolesFromLabels = (lines, labels, known) => { const nos = seatNos(lines), out = {}; labels.forEach((v, i) => { const r = TK.normRole(v, known); if (r && nos[i] != null) out[nos[i]] = r; }); return out; };
+  TK.groupsFromLabels = (lines, labels, prefer) => {   // prefer：這班原本的組名順序（重新匯入時組別順序不變，加分榜分數才不會跑到別組）
+    const nos = seatNos(lines);
+    const norm = v => { v = String(v || '').trim(); const m = v.match(/^第?\s*(\d{1,2})\s*組?$/); return m ? '第' + (+m[1]) + '組' : v; };
+    const numOf = v => { const m = v.match(/^第(\d+)組$/); return m ? +m[1] : null; };
+    const order = [];
+    labels.forEach(v => { v = norm(v); if (v && !order.includes(v)) order.push(v); });
+    if (!order.length) return null;
+    const pi = v => { const k = (prefer || []).indexOf(v); return k < 0 ? 99 : k; };
+    order.sort((a, b) => { const p = pi(a) - pi(b); if (p) return p; const x = numOf(a), y = numOf(b); return x != null && y != null ? x - y : x != null ? -1 : y != null ? 1 : 0; });
+    const names = order.slice(0, 12), of = {};
+    labels.forEach((v, i) => { const k = names.indexOf(norm(v)); if (k >= 0 && nos[i] != null) of[nos[i]] = k; });
+    return { n: Math.max(2, names.length), names: names.concat(TK.defaultGroupNames(12).slice(names.length)), of, roles: {}, dropped: order.length - names.length };
+  };
+
+  /* ---------- 寫 Excel（.xlsx）：範本、把目前的班級存成 Excel（不壓縮的 zip） ---------- */
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const zipStore = files => {   // files: [[名稱, 文字]]
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    files.forEach(([name, text]) => {
+      const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, 0, 2], [12, 0x21, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nb.length, 2], [28, 0, 2]].forEach(([o, v, s]) => s === 4 ? lh.setUint32(o, v, true) : lh.setUint16(o, v, true));
+      parts.push(new Uint8Array(lh.buffer), nb, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, 0, 2], [14, 0x21, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nb.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? ch.setUint32(o, v, true) : ch.setUint16(o, v, true));
+      cen.push(new Uint8Array(ch.buffer), nb); off += 30 + nb.length + data.length;
+    });
+    const csize = cen.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  };
+  const xe = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  /* sheets: [{name, rows:[[值...]], widths:[欄寬], head:true(第一列粗體)}] */
+  TK.writeXlsx = sheets => {
+    const used = new Set();
+    sheets.forEach(s => { let n = String(s.name).replace(/[\[\]:*?\/\\]/g, '_').slice(0, 31) || '工作表'; let k = 2, b = n; while (used.has(n)) n = b.slice(0, 28) + '(' + k++ + ')'; used.add(n); s.safe = n; });
+    const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const sheetXml = s => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.head ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : ''}<sheetFormatPr defaultRowHeight="18"/>${s.widths ? '<cols>' + s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : ''}<sheetData>` +
+      s.rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => v === '' || v == null ? '' : typeof v === 'number' ? `<c r="${col(ci)}${ri + 1}"${s.head && !ri ? ' s="1"' : ''}><v>${v}</v></c>` : `<c r="${col(ci)}${ri + 1}" t="inlineStr"${s.head && !ri ? ' s="1"' : ''}><is><t xml:space="preserve">${xe(v)}</t></is></c>`).join('') + '</row>').join('') + '</sheetData></worksheet>';
+    const files = [
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => `<sheet name="${xe(s.safe)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="12"/><name val="微軟正黑體"/></font><font><b/><sz val="12"/><name val="微軟正黑體"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE0B2"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0" xfId="0"/><xf fontId="1" fillId="2" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+      ...sheets.map((s, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(s)])
+    ];
+    return zipStore(files);
+  };
+  const saveBlob = (name, blob) => { const a = TK.el('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const SKIP_SHEET = n => /^(說明|使用說明|範本說明)$/.test(n) || /^[_＿]/.test(n);
+  const HELP_ROWS = [['怎麼填（這張「說明」工作表匯入時會略過）'], ['1. 一個工作表＝一個班級，工作表名稱就是班級名稱（在下方標籤按右鍵「重新命名」）。要更多班級：在標籤按右鍵「移動或複製」→ 建立複本。'],
+    ['2. 第一列是欄名：座號、姓名、組別、角色。座號可以跳號（沒有的座號不要填）。'], ['3. 組別可以不填（不分組）；要分組就填 1、2、3…（會變成「第1組、第2組…」），或直接填組名（例：紅隊、藍隊），最多 12 組。'],
+    ['4. 角色可以不填；要填就寫組長、記錄員、報告員、計時員、材料長、鼓勵員（會自動加上圖示），也可以寫自己的角色名稱（例：小老師）。角色要有組別才會用到（小組角色分配、小組加分榜會顯示）。'],
+    ['5. 其他欄（學號、性別…）可以留著，匯入時會略過。'], ['6. 存檔時選「Excel 活頁簿 (*.xlsx)」，回到教具箱按「📥 匯入 Excel」選這個檔。']];
+  TK.xlsxTemplate = () => saveBlob('班級名單範本.xlsx', TK.writeXlsx([
+    { name: '五年一班', head: true, widths: [8, 16, 10, 12], rows: [['座號', '姓名', '組別', '角色'], [1, '王小明', 1, '組長'], [2, '李小華', 1, '記錄員'], [3, '陳大同', 2, '組長'], [5, '林美美', 2, '報告員'], [6, '張阿志', 3, '組長'], [7, '黃小芬', 3, '小老師']] },
+    { name: '五年二班', head: true, widths: [8, 16, 10, 12], rows: [['座號', '姓名', '組別', '角色'], [1, '吳家豪', '紅隊'], [2, '劉佳佳', '藍隊'], [3, '蔡宜君', '紅隊'], [4, '鄭文傑', '藍隊']] },
+    { name: '六年三班', head: true, widths: [8, 16, 10, 12], rows: [['座號', '姓名', '組別', '角色'], [1, ''], [2, ''], [3, '']] },
+    { name: '說明', widths: [110], rows: HELP_ROWS }]));
+  /* 目前所有班級（名單＋分組＋角色）→ Excel，改好可以再匯入 */
+  TK.xlsxCurrent = () => {
+    const d = TK.rosterData();
+    const sheets = Object.keys(d.classes).map(c => {
+      const g = (d.groups || {})[c], r = TK.parseRoster(d.classes[c] || []);
+      const inG = no => g && g.of[no] != null && g.of[no] < g.n;
+      return { name: c, head: true, widths: [8, 16, 12, 12], rows: [['座號', '姓名', '組別', '角色'], ...r.map(s => [s.no, s.name === s.no + '號' ? '' : s.name, inG(s.no) ? g.names[g.of[s.no]] : '', inG(s.no) && g.roles && g.roles[s.no] ? TK.roleText(g.roles[s.no]) : ''])] };
+    });
+    sheets.push({ name: '說明', widths: [110], rows: HELP_ROWS });
+    saveBlob('班級名單_' + TK.today() + '.xlsx', TK.writeXlsx(sheets));
+  };
+
+  /* 用 Excel 建立班級：先說明格式＋下載範本，再選檔；每個工作表＝一個班級。done(匯入的班級) 在匯入後呼叫。 */
+  TK.importXlsxClasses = done => {
+    const dlg = TK.dialog('📥 用 Excel 建立班級', `<p>一個 Excel 檔可以放很多班：<b>每個工作表＝一個班級</b>（工作表名稱＝班級名稱），欄位如下，<b>「組別」「角色」可填可不填</b>，填了就直接分好組、排好角色。</p>
+      <table style="border-collapse:collapse;font-size:18px;margin:6px 0 10px">${[['座號', '姓名', '組別', '角色'], ['1', '王小明', '1', '組長'], ['2', '李小華', '1', '記錄員'], ['3', '陳大同', '2', '組長'], ['5', '林美美', '2', '報告員']].map((r, i) => '<tr>' + r.map(c => `<td style="border:2px solid #E0C9B9;padding:3px 14px;${i ? '' : 'background:#FFE0B2;font-weight:800'}">${c}</td>`).join('') + '</tr>').join('')}
+      <tr><td colspan="4" style="border:0;padding:4px 0;font-size:15px;color:var(--ink2)">⬆ 工作表標籤：五年一班｜五年二班｜…（沒有 4 號就不要填 4）</td></tr></table>
+      <div class="col"><button class="btn" id="xlPick">📂 選擇 Excel 檔（.xlsx）匯入</button>
+        <button class="btn sm g" id="xlTpl">📄 下載名單範本（有填法說明）</button>
+        <button class="btn sm b" id="xlCur">⬇️ 把目前的班級存成 Excel（含分組與角色，改好再匯入）</button>
+        <button class="btn sm w" onclick="TK.closeDialog()">取消</button></div>`);
+    TK.$('#xlTpl', dlg).onclick = () => { TK.xlsxTemplate(); TK.toast('已下載「班級名單範本.xlsx」'); };
+    TK.$('#xlCur', dlg).onclick = () => { TK.xlsxCurrent(); TK.toast('已下載目前的班級名單'); };
+    TK.$('#xlPick', dlg).onclick = () => { TK.closeDialog(); importXlsxFile(done); };
+  };
+  const importXlsxFile = async done => {
     const f = await TK.pickBinary('.xlsx'); if (!f) return;
     if (!/\.xlsx$/i.test(f.name)) { TK.toast('⚠️ 請選 .xlsx 檔（舊的 .xls 請用 Excel「另存新檔」成 .xlsx）'); return; }
     let sheets; try { sheets = await TK.readXlsx(f.buf); } catch (e) { TK.toast('⚠️ 讀不到這個 Excel 檔（' + e.message + '）'); return; }
     const d = TK.rosterData();
-    const list = sheets.map(s => { const lines = TK.rowsToRoster(s.rows), r = TK.parseRoster(lines); return { name: s.name.trim(), lines: TK.formatRoster(r), r, old: !!d.classes[s.name.trim()] }; });
-    if (!list.length) { TK.toast('⚠️ 這個檔案沒有工作表'); return; }
+    const list = sheets.filter(s => !SKIP_SHEET(s.name.trim())).map(s => {
+      const t = TK.tableToClass(s.rows), r = TK.parseRoster(t.lines), name = s.name.trim();
+      const known = (TK.get(TK.keyFor('15', name), null) || {}).roles, oldG = (d.groups || {})[name];
+      const x = { name, lines: TK.formatRoster(r), r, old: !!d.classes[name], grp: t.hasGroup ? TK.groupsFromLabels(t.lines, t.groups, oldG && oldG.names && oldG.names.slice(0, oldG.n)) : null };
+      if (x.grp && !Object.keys(x.grp.of).length) x.grp = null;
+      x.roles = t.hasRole ? TK.rolesFromLabels(t.lines, t.roles, known) : null;
+      if (x.roles && !Object.keys(x.roles).length) x.roles = null;
+      // 角色存在班級分組裡：這次有組別就用這次的，否則用這班原本的分組（名單裡要有這些座號）
+      const G = x.grp || (oldG && x.old ? oldG : null);
+      if (x.roles) { x.roleOk = {}; x.roleNo = 0; for (const no in x.roles) if (G && G.of[no] != null && G.of[no] < G.n) x.roleOk[no] = x.roles[no]; else x.roleNo++; }
+      return x;
+    });
+    if (!list.length) { TK.toast('⚠️ 這個檔案沒有班級工作表'); return; }
+    const gtxt = x => x.grp ? `<span style="color:#6A1B9A">🧩 分 ${x.grp.names.slice(0, x.grp.n).filter((_, i) => Object.values(x.grp.of).includes(i)).length} 組（${TK.esc(x.grp.names.slice(0, Math.min(x.grp.n, 4)).join('、'))}${x.grp.n > 4 ? '…' : ''}）${x.grp.dropped ? '⚠️ 超過 12 組，多的沒分' : ''}${x.r.length - Object.keys(x.grp.of).length ? '，' + (x.r.length - Object.keys(x.grp.of).length) + ' 人沒填組別' : ''}</span>` : '';
+    const rtxt = x => !x.roles ? '' : `<span style="color:#00695C">🎭 角色 ${Object.keys(x.roleOk).length} 人（${TK.esc(Array.from(new Set(Object.values(x.roleOk))).slice(0, 4).join('、'))}）</span>` + (x.roleNo ? `<span style="color:#D84F6B">　⚠️ ${x.roleNo} 人沒有組別，角色不匯入</span>` : '');
     const emptyDef = Object.keys(d.classes).find(n => n === '我的班級' && !(d.classes[n] || []).filter(Boolean).length && !list.some(x => x.name === n));
-    const dlg = TK.dialog('📥 匯入 Excel 建立班級', `<p class="muted">「${TK.esc(f.name)}」有 ${list.length} 個工作表，<b>每個工作表＝一個班級</b>（工作表名稱就是班級名稱）。勾選要匯入的班級：</p>
+    const dlg = TK.dialog('📥 匯入 Excel 建立班級', `<p class="muted">「${TK.esc(f.name)}」有 ${list.length} 個班級工作表，<b>每個工作表＝一個班級</b>（工作表名稱就是班級名稱）。勾選要匯入的班級：</p>
       <div class="col" style="max-height:52vh;overflow:auto">${list.map((x, i) => `<label class="pill" style="display:flex;gap:10px;align-items:flex-start;font-size:18px;text-align:left;cursor:${x.r.length ? 'pointer' : 'default'};opacity:${x.r.length ? 1 : .5}">
         <input type="checkbox" data-x="${i}" style="width:24px;height:24px;flex:0 0 auto" ${x.r.length && !x.old ? 'checked' : ''} ${x.r.length ? '' : 'disabled'}>
-        <span><b>${TK.esc(x.name)}</b>　${x.r.length ? x.r.length + ' 人' : '讀不到名單'}　${x.r.length ? (x.old ? '<span style="color:#D84F6B">⚠️ 已有這個班級：勾了會取代名單（加分、點名等資料保留）</span>' : '<span style="color:#2E7D32">🆕 新班級</span>') : ''}
+        <span><b>${TK.esc(x.name)}</b>　${x.r.length ? x.r.length + ' 人' : '讀不到名單'}　${x.r.length ? (x.old ? '<span style="color:#D84F6B">⚠️ 已有這個班級：勾了會取代名單' + (x.grp ? '和分組' : '') + (x.roles ? '、角色' : '') + '（加分、點名等資料保留）</span>' : '<span style="color:#2E7D32">🆕 新班級</span>') : ''}
+        ${x.r.length && x.grp ? '<br>' + gtxt(x) : ''}${x.r.length && x.roles ? '<br>' + rtxt(x) : ''}
         <br><span class="muted" style="font-size:15px">${TK.esc(x.r.slice(0, 4).map(s => s.no + ' ' + (s.name === s.no + '號' ? '' : s.name)).join('、'))}${x.r.length > 4 ? '…' : ''}</span></span></label>`).join('')}</div>
       ${emptyDef ? '<label style="display:block;margin-top:10px;font-size:18px"><input type="checkbox" id="xlDrop" checked style="width:20px;height:20px"> 移除空白的預設班級「我的班級」</label>' : ''}
-      <p class="muted" style="font-size:15px">每個工作表要有「座號」「姓名」欄（標題列可在前 5 列）；沒有標題列時，第一個數字欄當座號、最後一個文字欄當姓名。</p>
+      <p class="muted" style="font-size:15px">每個工作表要有「座號」「姓名」欄，「組別」「角色」欄可有可無（標題列可在前 5 列）；名為「說明」的工作表會略過。</p>
       <div class="row" style="margin-top:12px"><button class="btn" id="xlOk">📥 匯入勾選的班級</button><button class="btn w" id="xlNo">取消</button></div>`);
     TK.$('#xlNo', dlg).onclick = TK.closeDialog;
     TK.$('#xlOk', dlg).onclick = () => {
       const pick = TK.$$('[data-x]', dlg).filter(c => c.checked).map(c => list[+c.dataset.x]);
       if (!pick.length) return TK.toast('沒有勾選任何班級');
       const s = TK.rosterData();
-      pick.forEach(x => { s.classes[x.name] = x.lines; });
+      pick.forEach(x => {
+        s.classes[x.name] = x.lines;
+        s.groups = s.groups || {}; const old = s.groups[x.name];
+        if (x.grp) {
+          const g = Object.assign({}, x.grp); delete g.dropped;
+          // 沒有角色欄：同一組（組名相同）的人保留原本的角色
+          if (!x.roles && old && old.roles) for (const no in old.roles) if (g.of[no] != null && old.of[no] != null && old.names[old.of[no]] === g.names[g.of[no]]) g.roles[no] = old.roles[no];
+          s.groups[x.name] = g;
+        }
+        if (x.roles && s.groups[x.name]) s.groups[x.name].roles = Object.assign({}, x.roleOk);
+      });
       if (emptyDef && TK.$('#xlDrop', dlg) && TK.$('#xlDrop', dlg).checked) {
         delete s.classes[emptyDef]; if (s.layout) delete s.layout[emptyDef]; if (s.groups) delete s.groups[emptyDef];
         if (s.cur === emptyDef) s.cur = pick[0].name;
       }
       TK.rosterSave(s); TK.closeDialog();
-      TK.toast('已匯入 ' + pick.length + ' 個班級：' + pick.map(x => x.name + '（' + x.r.length + ' 人）').join('、'));
+      TK.toast('已匯入 ' + pick.length + ' 個班級：' + pick.map(x => x.name + '（' + x.r.length + ' 人' + (x.grp ? '，' + x.grp.n + ' 組' : '') + (x.roles ? '，角色 ' + Object.keys(x.roleOk).length + ' 人' : '') + '）').join('、'));
       if (done) done(pick);
     };
   };
 
   /* ---------- 匯出／匯入（單一工具或全部） ---------- */
+  // 備份可挑項目：班級名單／座位表／小組與角色／課表（#08）／其他工具資料，也可只挑某幾班
+  const PARTS = [['roster', '👥 班級名單', '座號、姓名'], ['seat', '🪑 座位表', '座位配置頁拖好的位置與顯示設定'], ['group', '🧩 小組與角色', '組數、組名、誰在哪組、組內角色'],
+    ['sched', '📅 課表', '#08 今日課表的節次時間與科目'], ['tools', '🧰 其他工具資料', '加分、點名、抽籤紀錄等 49 個工具的資料（檔案較大）']];
+  TK.exportPick = (parts, classes) => {
+    const all = TK.rosterData(), P = new Set(parts), C = new Set(classes), data = {};
+    const r = { cur: C.has(all.cur) ? all.cur : classes[0], classes: {} };
+    classes.forEach(c => { r.classes[c] = P.has('roster') ? (all.classes[c] || []) : (all.classes[c] || []).length; });
+    if (P.has('seat')) { r.layout = {}; classes.forEach(c => { if (all.layout && all.layout[c]) r.layout[c] = all.layout[c]; }); }
+    if (P.has('group')) { r.groups = {}; classes.forEach(c => { if (all.groups && all.groups[c]) r.groups[c] = all.groups[c]; }); }
+    data[PREFIX + 'roster'] = JSON.stringify(r);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k.startsWith(PREFIX) || k === PREFIX + 'roster') continue;
+      const m = k.slice(PREFIX.length).match(/^t(\d+)(?:@(.*))?$/);
+      let part = 'tools';
+      if (k === PREFIX + 'seatview') part = 'seat';
+      else if (m && m[1] === '08') part = 'sched';
+      if (!P.has(part)) continue;
+      if (m && m[2] != null && !C.has(m[2])) continue;   // 分班存的資料只帶勾選的班級
+      data[k] = localStorage.getItem(k);
+    }
+    return { app: 'tk50', kind: 'all', parts, classes, time: new Date().toISOString(), data };
+  };
   TK.exportAll = () => {
-    const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(PREFIX)) data[k] = localStorage.getItem(k); }
-    TK.download('教具備份_' + TK.today() + '.json', JSON.stringify({ app: 'tk50', kind: 'all', time: new Date().toISOString(), data }, null, 1));
+    const d = TK.rosterData(), cls = Object.keys(d.classes);
+    const dlg = TK.dialog('⬇️ 匯出資料備份', `
+      <p class="muted" style="margin-top:0">勾選要匯出的內容。換電腦要完整搬家就全部勾；只想把名單、座位、分組給別台電腦或別的老師，就不要勾「其他工具資料」。</p>
+      <div class="col" style="gap:6px">${PARTS.map(([k, n, s]) => `<label style="display:flex;gap:10px;align-items:center;font-size:19px"><input type="checkbox" data-part="${k}" ${k === 'tools' ? '' : 'checked'} style="width:22px;height:22px"><b>${n}</b><span class="muted" style="font-size:15px">${s}</span></label>`).join('')}</div>
+      <div style="margin-top:12px;font-size:18px"><b>班級</b>　<button class="btn sm w" id="epAllC">全選</button> <button class="btn sm w" id="epNoC">全不選</button></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px 14px;margin-top:6px;max-height:160px;overflow:auto">${cls.map(c => `<label style="font-size:18px"><input type="checkbox" data-cls="${TK.esc(c)}" checked style="width:20px;height:20px"> ${TK.esc(c)}（${TK.parseRoster(d.classes[c] || []).length}）</label>`).join('')}</div>
+      <div class="row" style="margin-top:14px"><button class="btn sm o" id="epFull">全部勾選</button><button class="btn g" id="epOk">⬇️ 匯出</button><button class="btn sm w" id="epCancel">取消</button></div>`);
+    const boxes = s => TK.$$(s, dlg);
+    TK.$('#epAllC', dlg).onclick = () => boxes('[data-cls]').forEach(b => b.checked = true);
+    TK.$('#epNoC', dlg).onclick = () => boxes('[data-cls]').forEach(b => b.checked = false);
+    TK.$('#epFull', dlg).onclick = () => boxes('input[type=checkbox]').forEach(b => b.checked = true);
+    TK.$('#epCancel', dlg).onclick = () => TK.closeDialog();
+    TK.$('#epOk', dlg).onclick = () => {
+      const parts = boxes('[data-part]').filter(b => b.checked).map(b => b.dataset.part);
+      const classes = boxes('[data-cls]').filter(b => b.checked).map(b => b.dataset.cls);
+      if (!parts.length) return TK.toast('⚠️ 請至少勾一項內容');
+      if (!classes.length) return TK.toast('⚠️ 請至少勾一個班級');
+      const full = parts.length === PARTS.length && classes.length === cls.length;
+      const o = full ? (() => { const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(PREFIX)) data[k] = localStorage.getItem(k); } return { app: 'tk50', kind: 'all', time: new Date().toISOString(), data }; })() : TK.exportPick(parts, classes);
+      const tag = full ? '教具備份' : '教具備份_' + parts.map(p => PARTS.find(x => x[0] === p)[1].replace(/^\S+\s/, '')).join('＋');
+      TK.download(tag + '_' + TK.today() + '.json', JSON.stringify(o, null, 1));
+      TK.closeDialog(); TK.toast('已匯出：' + (full ? '全部資料' : parts.length + ' 項、' + classes.length + ' 班'));
+    };
+  };
+  // 匯入挑選過的備份：只合併檔案裡有的班級與項目，其他班級和資料保留
+  const importPick = o => {
+    const P = new Set(o.parts), d = TK.rosterData(), r = JSON.parse(o.data[PREFIX + 'roster'] || '{}'), skip = [];
+    (o.classes || []).forEach(c => {
+      if (P.has('roster') && Array.isArray(r.classes && r.classes[c])) d.classes[c] = r.classes[c];
+      if (!d.classes[c]) { skip.push(c); return; }   // 沒帶名單、這台電腦也沒這班 → 分組座位接不上
+      if (P.has('seat')) { d.layout = d.layout || {}; if (r.layout && r.layout[c]) d.layout[c] = r.layout[c]; else delete d.layout[c]; }
+      if (P.has('group')) { d.groups = d.groups || {}; if (r.groups && r.groups[c]) d.groups[c] = r.groups[c]; else delete d.groups[c]; }
+    });
+    if (d.classes['我的班級'] && !TK.parseRoster(d.classes['我的班級']).length && Object.keys(d.classes).length > 1 && !(o.classes || []).includes('我的班級')) delete d.classes['我的班級'];
+    if (!d.classes[d.cur]) d.cur = Object.keys(d.classes)[0];
+    TK.rosterSave(d);
+    for (const k in o.data) {
+      if (!k.startsWith(PREFIX) || k === PREFIX + 'roster') continue;
+      const m = k.slice(PREFIX.length).match(/^t\d+@(.*)$/);
+      if (m && skip.includes(m[1])) continue;
+      if (k === PREFIX + 'seatview') { const cur = TK.get('seatview', {}) || {}; TK.set('seatview', Object.assign(cur, JSON.parse(o.data[k]))); continue; }
+      localStorage.setItem(k, o.data[k]);
+    }
+    const names = o.parts.map(p => (PARTS.find(x => x[0] === p) || [, p])[1].replace(/^\S+\s/, '')).join('、');
+    TK.toast('已匯入 ' + ((o.classes || []).length - skip.length) + ' 班的' + names + (skip.length ? '（' + skip.join('、') + ' 這台電腦沒有名單，略過）' : ''));
+    return true;
   };
   TK.importJSON = (text) => {
     let o; try { o = JSON.parse(text); } catch (e) { TK.toast('⚠️ 檔案不是正確的 JSON'); return false; }
     if (!o || o.app !== 'tk50' || (!o.data && o.kind !== 'class')) { TK.toast('⚠️ 這不是教具的備份檔'); return false; }
+    if (o.kind === 'all' && Array.isArray(o.parts)) return importPick(o);
     if (o.kind === 'all') { for (const k in o.data) if (k.startsWith(PREFIX)) localStorage.setItem(k, o.data[k]); TK.toast('已還原全部資料'); return true; }
     if (o.kind === 'class') {  // 座位配置頁匯出的「班級＋名單＋座位」
       const d = TK.get('roster', null) || { cur: o.class, classes: {} };

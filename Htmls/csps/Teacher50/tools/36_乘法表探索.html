@@ -32,7 +32,7 @@
 </div>
 </main>
 <script>
-TK.init({ id: '36', help: '・點乘法表的格子，右邊會顯示算式與點陣圖（幾排、每排幾個），幫助理解乘法的意思。<br>・勾「隱藏答案」後，表格只剩題目，學生來猜。<br>・「隨機出題」快速口算，「看答案」核對。' });
+TK.init({ id: '36', help: '・點乘法表的格子，右邊會顯示算式與點陣圖（幾排、每排幾個），幫助理解乘法的意思。<br>・勾「隱藏答案」後，表格只剩題目，點格子或「隨機出題」時那一格顯示「?」，學生來猜，按「看答案」才出現。<br>・「隨機出題」快速口算，「看答案」核對。' });
 const S = TK.state({ sz: 9, hv: false });
 let cur = null, reveal = true;
 const ZH = '零一二三四五六七八九';
@@ -42,7 +42,7 @@ function render() {
   const mt = TK.$('#mt'); mt.style.gridTemplateColumns = `repeat(${n + 1},auto)`; mt.classList.toggle('hidev', S.hv);
   let h = '<div class="h">×</div>'; for (let b = 1; b <= n; b++) h += `<div class="h">${b}</div>`;
   for (let a = 1; a <= n; a++) { h += `<div class="h">${a}</div>`; for (let b = 1; b <= n; b++) { const c = cur && cur[0] === a && cur[1] === b, r = cur && ((a === cur[0] && b < cur[1]) || (b === cur[1] && a < cur[0]));
-    h += `<div data-a="${a}" data-b="${b}" class="${c ? 'c' : r ? 'r' : ''}">${a * b}</div>`; } }
+    h += `<div data-a="${a}" data-b="${b}" class="${c ? 'c' : r ? 'r' : ''}">${c && !reveal ? '?' : a * b}</div>`; } }   // 選到的格子：答案還沒公布前顯示「?」
   mt.innerHTML = h;
   if (cur) { const [a, b] = cur; TK.$('#eq').textContent = `${a} × ${b} = ${reveal ? a * b : '?'}`; TK.$('#say').textContent = reveal ? say(a, b, a * b) + `　（${a} 排，每排 ${b} 個）` : `${a} 排，每排 ${b} 個`;
     const d = TK.$('#dots'); d.style.gridTemplateColumns = `repeat(${b},auto)`; d.innerHTML = '<i></i>'.repeat(a * b); }
