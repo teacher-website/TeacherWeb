@@ -291,6 +291,108 @@
     i.onchange = () => { const f = i.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res(r.result); r.readAsText(f, 'utf-8'); };
     i.click();
   });
+  TK.pickBinary = accept => new Promise(res => {
+    const i = TK.el('input', { type: 'file', accept: accept || '*' });
+    i.onchange = () => { const f = i.files[0]; if (!f) return res(null); f.arrayBuffer().then(buf => res({ name: f.name, buf }), () => res(null)); };
+    i.click();
+  });
+
+  /* ---------- 讀 Excel（.xlsx）：不需要網路與外掛，自己解 zip（瀏覽器內建 DecompressionStream） ---------- */
+  const unzip = async buf => {
+    const v = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+    let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('不是 zip');
+    let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), dec = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      if (v.getUint32(p, true) !== 0x02014b50) break;
+      const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+      const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+      files[name] = { method, data: u8.subarray(start, start + csize) };
+    }
+    return async name => {
+      const f = files[name]; if (!f) return null;
+      if (f.method === 0) return dec.decode(f.data);
+      const s = new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return dec.decode(await new Response(s).arrayBuffer());
+    };
+  };
+  /* 回傳 [{name:工作表名稱, rows:[[儲存格文字,...],...]}]，依活頁簿裡的工作表順序 */
+  TK.readXlsx = async buf => {
+    const get = await unzip(buf), xml = t => new DOMParser().parseFromString(t, 'application/xml');
+    const kids = (el, tag) => Array.from(el.getElementsByTagNameNS('*', tag));
+    const wb = await get('xl/workbook.xml'); if (!wb) throw new Error('不是 xlsx');
+    const rels = {}, rt = await get('xl/_rels/workbook.xml.rels');
+    if (rt) kids(xml(rt), 'Relationship').forEach(r => { let t = r.getAttribute('Target'); t = t.startsWith('/') ? t.slice(1) : 'xl/' + t; rels[r.getAttribute('Id')] = t.replace(/\/\.\//g, '/'); });
+    const ss = [], st = await get('xl/sharedStrings.xml');
+    if (st) kids(xml(st), 'si').forEach(si => ss.push(kids(si, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('')));
+    const colNo = ref => { let c = 0; for (const ch of ref.replace(/\d+$/, '')) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
+    const out = [];
+    for (const sh of kids(xml(wb), 'sheet')) {
+      const rid = sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || sh.getAttribute('r:id');
+      const t = await get(rels[rid] || ''); if (!t) continue;
+      const rows = [];
+      kids(xml(t), 'row').forEach(r => {
+        const row = [];
+        kids(r, 'c').forEach((c, i) => {
+          const ty = c.getAttribute('t'), ref = c.getAttribute('r'), vv = kids(c, 'v')[0];
+          let val = ty === 'inlineStr' ? kids(c, 't').map(x => x.textContent).join('') : vv ? vv.textContent : '';
+          if (ty === 's') val = ss[+val] || '';
+          row[ref ? colNo(ref) : i] = String(val).trim();
+        });
+        rows[(+r.getAttribute('r') || rows.length + 1) - 1] = Array.from(row, x => x || '');
+      });
+      out.push({ name: sh.getAttribute('name'), rows: Array.from(rows, x => x || []) });
+    }
+    return out;
+  };
+  /* 表格（CSV 或工作表的列）→ 名單行「座號 姓名」。
+     標題列在前 5 列內找「姓名」「座號」；沒有標題時，第一個 1～3 位數字欄當座號、最後一個文字欄（不是男／女）當姓名。 */
+  TK.rowsToRoster = rows => {
+    rows = rows.map(r => (r || []).map(c => String(c == null ? '' : c).trim())).filter(r => r.some(Boolean));
+    let h = rows.slice(0, 5).findIndex(r => r.some(c => /姓名|名字|^name$/i.test(c)));
+    if (h < 0) h = rows.slice(0, 5).findIndex(r => r.some(c => /座號|號碼|座次|^no\.?$|^number$/i.test(c)));
+    const head = h >= 0 ? rows[h] : [];
+    const nc = head.findIndex(c => /姓名|名字|^name$/i.test(c)), sc = head.findIndex(c => /座號|號碼|座次|^no\.?$|^number$/i.test(c));
+    return rows.slice(h + 1).map(r => {
+      let no = sc >= 0 ? r[sc] : r.find(c => /^\d{1,3}(\.0+)?$/.test(c));
+      no = no && /^\d+(\.0+)?$/.test(no) ? String(parseInt(no, 10)) : '';
+      const name = nc >= 0 ? r[nc] : r.filter(c => c && !/^\d+(\.\d+)?$/.test(c) && !/^[男女]$/.test(c)).pop();
+      return ((no ? no + ' ' : '') + (name || '')).trim();
+    }).filter(Boolean);
+  };
+  /* 匯入 Excel：每個工作表＝一個班級（工作表名稱＝班級名稱）。先列出來讓老師勾選，done() 在匯入後呼叫。 */
+  TK.importXlsxClasses = async done => {
+    const f = await TK.pickBinary('.xlsx'); if (!f) return;
+    if (!/\.xlsx$/i.test(f.name)) { TK.toast('⚠️ 請選 .xlsx 檔（舊的 .xls 請用 Excel「另存新檔」成 .xlsx）'); return; }
+    let sheets; try { sheets = await TK.readXlsx(f.buf); } catch (e) { TK.toast('⚠️ 讀不到這個 Excel 檔（' + e.message + '）'); return; }
+    const d = TK.rosterData();
+    const list = sheets.map(s => { const lines = TK.rowsToRoster(s.rows), r = TK.parseRoster(lines); return { name: s.name.trim(), lines: TK.formatRoster(r), r, old: !!d.classes[s.name.trim()] }; });
+    if (!list.length) { TK.toast('⚠️ 這個檔案沒有工作表'); return; }
+    const emptyDef = Object.keys(d.classes).find(n => n === '我的班級' && !(d.classes[n] || []).filter(Boolean).length && !list.some(x => x.name === n));
+    const dlg = TK.dialog('📥 匯入 Excel 建立班級', `<p class="muted">「${TK.esc(f.name)}」有 ${list.length} 個工作表，<b>每個工作表＝一個班級</b>（工作表名稱就是班級名稱）。勾選要匯入的班級：</p>
+      <div class="col" style="max-height:52vh;overflow:auto">${list.map((x, i) => `<label class="pill" style="display:flex;gap:10px;align-items:flex-start;font-size:18px;text-align:left;cursor:${x.r.length ? 'pointer' : 'default'};opacity:${x.r.length ? 1 : .5}">
+        <input type="checkbox" data-x="${i}" style="width:24px;height:24px;flex:0 0 auto" ${x.r.length && !x.old ? 'checked' : ''} ${x.r.length ? '' : 'disabled'}>
+        <span><b>${TK.esc(x.name)}</b>　${x.r.length ? x.r.length + ' 人' : '讀不到名單'}　${x.r.length ? (x.old ? '<span style="color:#D84F6B">⚠️ 已有這個班級：勾了會取代名單（加分、點名等資料保留）</span>' : '<span style="color:#2E7D32">🆕 新班級</span>') : ''}
+        <br><span class="muted" style="font-size:15px">${TK.esc(x.r.slice(0, 4).map(s => s.no + ' ' + (s.name === s.no + '號' ? '' : s.name)).join('、'))}${x.r.length > 4 ? '…' : ''}</span></span></label>`).join('')}</div>
+      ${emptyDef ? '<label style="display:block;margin-top:10px;font-size:18px"><input type="checkbox" id="xlDrop" checked style="width:20px;height:20px"> 移除空白的預設班級「我的班級」</label>' : ''}
+      <p class="muted" style="font-size:15px">每個工作表要有「座號」「姓名」欄（標題列可在前 5 列）；沒有標題列時，第一個數字欄當座號、最後一個文字欄當姓名。</p>
+      <div class="row" style="margin-top:12px"><button class="btn" id="xlOk">📥 匯入勾選的班級</button><button class="btn w" id="xlNo">取消</button></div>`);
+    TK.$('#xlNo', dlg).onclick = TK.closeDialog;
+    TK.$('#xlOk', dlg).onclick = () => {
+      const pick = TK.$$('[data-x]', dlg).filter(c => c.checked).map(c => list[+c.dataset.x]);
+      if (!pick.length) return TK.toast('沒有勾選任何班級');
+      const s = TK.rosterData();
+      pick.forEach(x => { s.classes[x.name] = x.lines; });
+      if (emptyDef && TK.$('#xlDrop', dlg) && TK.$('#xlDrop', dlg).checked) {
+        delete s.classes[emptyDef]; if (s.layout) delete s.layout[emptyDef]; if (s.groups) delete s.groups[emptyDef];
+        if (s.cur === emptyDef) s.cur = pick[0].name;
+      }
+      TK.rosterSave(s); TK.closeDialog();
+      TK.toast('已匯入 ' + pick.length + ' 個班級：' + pick.map(x => x.name + '（' + x.r.length + ' 人）').join('、'));
+      if (done) done(pick);
+    };
+  };
 
   /* ---------- 匯出／匯入（單一工具或全部） ---------- */
   TK.exportAll = () => {

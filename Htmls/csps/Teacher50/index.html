@@ -45,6 +45,7 @@
     <button class="btn" id="clsGo">✔ 上課班級</button>
     <div class="now" id="clsNow"></div>
     <button class="btn sm o" id="clsEdit">👥 建立班級／編輯名單</button>
+    <button class="btn sm g" id="clsXlsx">📥 匯入 Excel 建立班級</button>
     <a class="btn sm p" id="clsSeat" href="tools/座位配置.html?back=../index.html" style="text-decoration:none">🪑 座位配置</a>
   </div>
 </div>
@@ -101,6 +102,7 @@
   TK.$('#clsSel').onchange = () => { TK.$('#clsGo').disabled = TK.$('#clsSel').value === TK.cls(); };
   TK.$('#clsGo').onclick = () => { const n = TK.$('#clsSel').value; if (TK.setClass(n)) { clsBar(); TK.ding(); TK.toast('🏫 上課班級：' + n + '，50 個工具都會讀這班的名單與資料'); } };
   TK.$('#clsEdit').onclick = TK.editRoster;
+  TK.$('#clsXlsx').onclick = () => TK.importXlsxClasses(clsBar);
   TK.opt = { onRoster: clsBar };
   clsBar();
   TK.$('#ros').onclick = TK.editRoster;
